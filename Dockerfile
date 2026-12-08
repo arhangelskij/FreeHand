@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.15.2-slim-trixie
 
 ARG FREEHAND_UID=1000
 ARG FREEHAND_GID=1000
