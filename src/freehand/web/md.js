@@ -53,7 +53,6 @@ function fileIcon(path) {
 
 // ---- web links ------------------------------------------------------------------------------------------------------
 // Link icons are bundled SVGs or the local globe; no remote favicon service is used.
-const faviconFailed = new Set();
 const PRIVATE_SUFFIXES = ("localhost local localdomain home.arpa arpa ts.net alt corp example home internal intranet "
   + "invalid lan onion private test").split(" ");
 const INTERNAL_LABELS = new Set(["corp", "internal", "intranet"]);
