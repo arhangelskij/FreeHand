@@ -448,30 +448,8 @@ ipcMain.handle("ack-ui-state", (event, changes) => {
   if (!trusted(event)) throw new Error("Untrusted window");
   recovery.ack(recoveryPath(), changes);
 });
-let installedUpdates = null;
 async function checkUpdates() {
-  if (DEVELOPMENT) return { message: "Updates are available in installed releases, not development builds." };
-  if (!installedUpdates) {
-    const metadata = require("./package.json");
-    let packageType = process.env.APPIMAGE ? "AppImage" : "";
-    if (process.platform === "linux" && !packageType) {
-      try { packageType = fs.readFileSync(path.join(process.resourcesPath, "package-type"), "utf8").trim(); }
-      catch { /* unpacked Linux builds use manual downloads */ }
-    }
-    const { createUpdates, prepareMacInstall } = require("./updates");
-    installedUpdates = createUpdates({ currentVersion: app.getVersion(),
-      channel: metadata.freehandUpdateChannel, macSigned: metadata.freehandMacSigned === true,
-      platform: process.platform, arch: app.runningUnderARM64Translation ? "arm64" : process.arch, packageType,
-      getUpdater: () => require("electron-updater").autoUpdater,
-      showDialog: (options) => dialog.showMessageBox(win, options), openExternal: (url) => shell.openExternal(url),
-      callService, prepareInstall: () => prepareMacInstall(require("electron").autoUpdater),
-      recoverService: () => restartService(false), saveDrafts: async () => {
-        if (!win || win.isDestroyed()) throw new Error("No window to save");
-        await win.webContents.executeJavaScript("keepDraft(); saveDrafts(); window.freehandStorage?.flush()");
-      },
-    });
-  }
-  return installedUpdates();
+  return { message: "Remote updates are disabled in this fork." };
 }
 ipcMain.handle("check-updates", (event) => {
   if (!trusted(event)) throw new Error("Untrusted window");
