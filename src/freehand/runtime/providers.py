@@ -41,9 +41,11 @@ from typing import Any, Callable, Iterator
 
 try:                                   # imported as freehand.runtime.providers
     from . import auth as _auth
+    from . import openai_only as _policy
     from .calltrace import mark_cache_points
 except ImportError:                    # run as a script (container mode)
     import auth as _auth  # noqa: E402
+    import openai_only as _policy  # noqa: E402
     from calltrace import mark_cache_points  # noqa: E402
 
 COPILOT = "copilot"
@@ -324,9 +326,8 @@ class Responses:
         return body
 
     def send(self, agent: Any, token: str | None, kind: str) -> dict[str, Any]:
-        from .openai_only import require_config
         cfg = agent.cfg
-        require_config(cfg)
+        _policy.require_config(cfg)
         body = self.body(agent, kind == "chatgpt")
         headers = {"Content-Type": "application/json"}
         if token:
@@ -569,8 +570,7 @@ def _abortable_opener(tracker: _SocketTracker) -> urllib.request.OpenerDirector:
             # check_hostname argument (the context carries it), and passing either fails every HTTPS call there.
             return self.do_open(_HTTPSConn, req, context=self._context)
 
-    from .openai_only import NoRedirect
-    return urllib.request.build_opener(_HTTPHandler(), _HTTPSHandler(), NoRedirect())
+    return urllib.request.build_opener(_HTTPHandler(), _HTTPSHandler(), _policy.NoRedirect())
 
 
 class _TrackedNetStream:
@@ -615,8 +615,7 @@ def _hook_httpx_sockets(client: Any, tracker: _SocketTracker) -> None:
 
 def _post(agent: Any, url: str, headers: dict[str, str], body: dict[str, Any], read_stream: Any) -> dict[str, Any]:
     """POST a JSON body; read a stream when one was asked for (the ChatGPT route sends no Content-Type), else JSON."""
-    from .openai_only import require_url
-    require_url(url, "api.openai.com")
+    _policy.require_url(url, "api.openai.com")
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST", headers=headers)
     if not req.has_header("User-agent"):
         req.add_header("User-Agent", agent.user_agent)
