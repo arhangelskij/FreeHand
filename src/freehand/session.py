@@ -328,36 +328,20 @@ def set_default_provider(name: str, extra: dict[str, Any] | None = None) -> list
 
 
 def credentials_problem(cfg: dict[str, Any]) -> str | None:
-    """Why a session with this config has nothing to sign its requests with, in words for the person. None when it
-    has, and for any service but the two public ones: a gateway or a local server may need no key at all."""
-    name = str(cfg.get("provider") or providers.RESPONSES)
-    prov = providers.get(name)
-    if name == providers.COPILOT:
-        from freehand.runtime import copilot
-        if not copilot.available():
-            return copilot.INSTALL
-        return None if copilot.ready() else "Not signed in with GitHub Copilot. Run `freehand login copilot`."
-    mode = str(cfg.get("auth") or "auto")
-    env = str(cfg.get("api_key_env") or prov.api_key_env)
-    if mode == "google":
-        return auth.google_problem()
-    if mode == "none" or name == providers.CHAT:
+    """Check only the enabled OpenAI credentials."""
+    from freehand.runtime.openai_only import require_config
+    try:
+        require_config(cfg)
+    except ValueError as exc:
+        return str(exc)
+    mode = str(cfg.get("auth") or "chatgpt")
+    if mode in ("auto", "chatgpt") and auth.Store().has_login():
         return None
-    if str(cfg.get("api_base") or prov.api_base).rstrip("/") != prov.api_base.rstrip("/"):
+    if mode in ("auto", "api_key") and providers.api_key(str(cfg.get("api_key_env") or "OPENAI_API_KEY")):
         return None
-    if name == providers.RESPONSES and mode in ("auto", "chatgpt") and auth.Store().has_login():
-        return None                         # (only OpenAI's own address gets the sign-in: agent.plan_signs)
-    if mode in ("auto", "api_key") and providers.api_key(env):
-        return None
-    if name == providers.ANTHROPIC:
-        return (f"No Anthropic API key. Save one with `freehand login anthropic`, or set {env}.\n"
-                "(Claude subscriptions cannot be used; Claude models need an API key.)")
-    if mode == "chatgpt":
-        return "Not signed in with ChatGPT. Run `freehand login`."
-    return ("Not signed in. One of these sets Freehand up:\n"
-            "  freehand login             sign in with ChatGPT (uses your Plus or Pro plan)\n"
-            f"  freehand login openai      save an OpenAI API key (or set {env})\n"
-            "  freehand login anthropic   save an Anthropic API key and use Claude models")
+    if mode == "api_key":
+        return "No OpenAI API key. Run freehand login openai."
+    return "Not signed in with ChatGPT. Run freehand login."
 
 
 def models_cache() -> dict[str, Any]:
@@ -447,7 +431,7 @@ def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None
     prov = providers.get(name)
     config: dict[str, Any] = {"provider": name, "model": DEFAULT_MODELS.get(name),
                               "reasoning_effort": DEFAULT_CONFIG["reasoning_effort"], "workdir": str(cwd),
-                              "auth": "auto",
+                              "auth": "chatgpt",
                               "api_key_env": prov.api_key_env, "retry_budget_s": RETRY_BUDGET_S}
     if prov.api_base:
         config["api_base"] = prov.api_base
@@ -688,7 +672,7 @@ TITLE_PROMPT = ("You name conversations. Given the start of one, reply with a ti
 
 
 def auto_titles() -> bool:
-    return load_settings().get("session_titles", "auto") != "off"
+    return False  # No extra model requests just to generate a title.
 
 
 def auto_title(d: Path) -> str | None:
