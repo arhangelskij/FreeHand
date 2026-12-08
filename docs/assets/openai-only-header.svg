@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="286" viewBox="0 0 1000 286" role="img" aria-labelledby="title desc">
+  <title id="title">FreeHand / OpenAI-only</title>
+  <desc id="desc">Independent fork for ChatGPT OAuth, OpenAI Responses, local Docker and Web UI.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#111b20"/><stop offset="1" stop-color="#0b1014"/></linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#30434a" stroke-opacity=".24"/></pattern>
+  </defs>
+  <rect x="1" y="1" width="998" height="284" rx="18" fill="url(#bg)" stroke="#354d50"/>
+  <rect x="2" y="2" width="996" height="282" rx="17" fill="url(#grid)"/>
+  <g font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+    <text x="52" y="49" font-size="15" font-weight="600" letter-spacing="3" fill="#86d4bc">INDEPENDENT FORK / LOCAL DEVELOPMENT</text>
+    <text x="49" y="116" font-size="62" font-weight="700" fill="#f3f5f4">FreeHand</text>
+    <text x="52" y="168" font-size="40" font-weight="650" fill="#86d4bc">OpenAI-only</text>
+    <text x="53" y="207" font-size="17" fill="#b9c9cc">ChatGPT OAuth · Responses API · Docker · Local Web UI</text>
+    <path d="M52 231H948" stroke="#354d50"/>
+    <text x="53" y="258" font-size="13" font-weight="600" fill="#d8e5e3">PYTHON 3.15.2</text>
+    <text x="223" y="258" font-size="13" font-weight="600" fill="#d8e5e3">RUST 1.100.1</text>
+    <text x="395" y="258" font-size="13" font-weight="600" fill="#d8e5e3">MIT LICENSE</text>
+    <text x="948" y="258" text-anchor="end" font-size="13" fill="#a5b7ba">arhangelskij/FreeHand</text>
+  </g>
+  <g transform="translate(790 62)" fill="none" stroke="#86d4bc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="0" y="0" width="154" height="115" rx="12" fill="#13252a"/>
+    <path d="M0 26H154" stroke="#456569"/>
+    <circle cx="14" cy="13" r="2" fill="#86d4bc"/><circle cx="25" cy="13" r="2"/><circle cx="36" cy="13" r="2"/>
+    <path d="m23 49 17 15-17 15m30 0h32"/>
+    <path d="M112 87v14m-7-7h14" opacity=".65"/>
+  </g>
+</svg>
