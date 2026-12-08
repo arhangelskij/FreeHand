@@ -52,9 +52,7 @@ function fileIcon(path) {
 }
 
 // ---- web links ------------------------------------------------------------------------------------------------------
-// A web link starts with its site's icon, so it reads as a link and not as coloured text. Icons come from Google's
-// favicon service; a host that names something on this machine or a private network never leaves the page, and gets
-// the local globe, as does a site whose icon failed to load (`faviconFailed` is filled by the page).
+// Link icons are bundled SVGs or the local globe; no remote favicon service is used.
 const faviconFailed = new Set();
 const PRIVATE_SUFFIXES = ("localhost local localdomain home.arpa arpa ts.net alt corp example home internal intranet "
   + "invalid lan onion private test").split(" ");
