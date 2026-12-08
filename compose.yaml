@@ -1,0 +1,39 @@
+services:
+  freehand:
+    build:
+      context: .
+      args:
+        FREEHAND_UID: "${FREEHAND_UID:-1000}"
+        FREEHAND_GID: "${FREEHAND_GID:-1000}"
+    init: true
+    environment:
+      FREEHAND_DOCKER_BIND: "1"
+    ports:
+      - "127.0.0.1:8765:8765"
+      - "127.0.0.1:1455:1455"
+    volumes:
+      - freehand-home:/freehand-home
+      - type: bind
+        source: "${FREEHAND_WORKSPACE:-./workspace}"
+        target: /work
+        bind:
+          create_host_path: false
+          propagation: rprivate
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1024m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    networks:
+      - freehand-net
+    command: ["web", "--port", "8765", "--no-open"]
+
+volumes:
+  freehand-home:
+
+networks:
+  freehand-net:
+    driver: bridge

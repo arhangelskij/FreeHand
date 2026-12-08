@@ -19,34 +19,14 @@ from freehand.runtime import auth, providers
 
 PROMPT = Path(__file__).resolve().parent / "prompt.md"
 DIST = "freehand-ai"                 # the distribution name; the command and the package are called freehand
-SOURCE = "git+https://github.com/microsoft/FreeHand"     # where install.sh builds it from; not on PyPI yet
+SOURCE = "git+https://github.com/arhangelskij/FreeHand"     # where install.sh builds it from; not on PyPI yet
 CHECK_MODEL = "gpt-6.1-sol"          # live checks use this model by default, not the benchmark model (gpt-6-astra)
 # `freehand login <service>` saves an API key under the variable the provider reads it from.
 KEY_SERVICES = {
     "openai": ("OpenAI", providers.RESPONSES, "OPENAI_API_KEY"),
-    "anthropic": ("Anthropic", providers.ANTHROPIC, "ANTHROPIC_API_KEY"),
-    "openrouter": ("OpenRouter", providers.CHAT, "OPENROUTER_API_KEY"),
-    "gemini": ("Google Gemini", providers.CHAT, "GEMINI_API_KEY"),
-    "deepseek": ("DeepSeek", providers.CHAT, "DEEPSEEK_API_KEY"),
-    "kimi": ("Moonshot Kimi", providers.CHAT, "MOONSHOT_API_KEY"),
-    "kimi-cn": ("Moonshot Kimi (CN)", providers.CHAT, "MOONSHOT_API_KEY"),
-    "qwen": ("Alibaba Qwen", providers.CHAT, "DASHSCOPE_API_KEY"),
-    "qwen-cn": ("Alibaba Qwen (CN)", providers.CHAT, "DASHSCOPE_API_KEY"),
-    "zai": ("Z.ai GLM", providers.CHAT, "ZAI_API_KEY"),
-    "zhipu": ("Zhipu GLM (CN)", providers.CHAT, "ZHIPU_API_KEY"),
-    "minimax": ("MiniMax", providers.CHAT, "MINIMAX_API_KEY"),
-    "minimax-cn": ("MiniMax (CN)", providers.CHAT, "MINIMAX_API_KEY"),
-    "xai": ("xAI", providers.CHAT, "XAI_API_KEY"),
-    "groq": ("Groq", providers.CHAT, "GROQ_API_KEY"),
-    "mistral": ("Mistral", providers.CHAT, "MISTRAL_API_KEY"),
-    "bedrock": ("Amazon Bedrock", providers.ANTHROPIC, "AWS_BEARER_TOKEN_BEDROCK"),
-    "bedrock-openai": ("Bedrock (OpenAI API)", providers.CHAT, "AWS_BEARER_TOKEN_BEDROCK"),
-    "azure": ("Azure OpenAI", providers.RESPONSES, "AZURE_OPENAI_API_KEY"),
-    "azure-claude": ("Azure Foundry Claude", providers.ANTHROPIC, "ANTHROPIC_FOUNDRY_API_KEY"),
 }
 # services that take the person's Google Cloud sign-in instead of a key: `login` only names the project
-GOOGLE_SERVICES = {"vertex": ("Google Vertex AI", providers.CHAT),
-                   "vertex-claude": ("Vertex AI Claude", providers.ANTHROPIC)}
+GOOGLE_SERVICES = {}
 UNTRUSTED_HEADLESS = ("This folder is not trusted, so its AGENTS.md and project skills are left out. To load them, "
                       "run `freehand` here once and trust the folder.")
 CHECK_TASK = ("This is a connectivity check of the Freehand harness. Call the bash tool with command "
@@ -56,13 +36,15 @@ CHECK_TASK = ("This is a connectivity check of the Freehand harness. Call the ba
 def reasoning_round_trip(token: str, model: str, api_base: str) -> tuple[bool, str]:
     """Two direct calls: one that needs some reasoning, then one that sends its encrypted reasoning back."""
     import urllib.request
+    from freehand.runtime.openai_only import require_url, opener
+    require_url(api_base, "api.openai.com")
 
     def call(items: list[dict[str, Any]]) -> dict[str, Any]:
         body = {"model": model, "instructions": "You are a careful assistant.", "store": False, "stream": True,
                 "reasoning": {"effort": "high"}, "include": ["reasoning.encrypted_content"], "input": items}
         req = urllib.request.Request(f"{api_base.rstrip('/')}/responses", data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
-        with urllib.request.urlopen(req, timeout=300) as resp:
+        with opener().open(req, timeout=300) as resp:
             return runtime.read_stream(resp)
 
     def user(text: str) -> dict[str, Any]:
@@ -116,6 +98,8 @@ def save_key(label: str, provider: str | None, name: str, key: str, default: boo
     if provider is None:
         return said + [f'Name it in the settings that use it: "api_key_env": "{name}".'], False
     extra = session.service_settings(service or "", places, model)
+    if service == "openai":
+        extra["auth"] = "api_key"
     settings = session.load_settings()
     current = settings.get("provider") or providers.RESPONSES
     same_service = current == provider and all(settings.get(k) == v for k, v in extra.items() if k != "model")
@@ -277,7 +261,7 @@ def cmd_login(args: argparse.Namespace) -> int:
     print(plan_line())
     if args.default:
         from freehand import session
-        session.set_default_provider(providers.RESPONSES)
+        session.set_default_provider(providers.RESPONSES, {"auth": "chatgpt"})
     return 0
 
 
@@ -335,7 +319,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     for name, where in found:
         print(f"API key {name}: {where}")
     if not found:
-        print("No API keys (`freehand login openai`, `freehand login anthropic`, or the environment).")
+        print("No API keys (`freehand login openai` or the environment).")
     from freehand.runtime import copilot
     copilot_ready = copilot.ready()
     if copilot_ready:
@@ -361,43 +345,21 @@ def cmd_models(args: argparse.Namespace) -> int:
         else:
             print("Catalog sync is disabled (`model_catalog_url` is empty/null) or returned no entries.")
         return 0
-    settings, gw = session.load_settings(), None if args.provider else session.gateway()
-    name = args.provider or settings.get("provider") or providers.RESPONSES
-    if name == providers.COPILOT:
-        from freehand.runtime import copilot
-        try:
-            result = copilot.invoke("models")
-            copilot.remember(result["status"])
-        except copilot.CopilotError as exc:
-            print(f"Could not list Copilot models: {exc}", file=sys.stderr)
-            return 1
-        for model in result["models"]:
-            print(model["slug"])
-        return 0
-    prov = providers.get(name)
-    mine = (settings.get("provider") or providers.RESPONSES) == name     # api_base and the key variable are its own
-    base = str((gw or {}).get("api_base") or (mine and settings.get("api_base")) or prov.api_base)
-    env = str((gw or {}).get("api_key_env") or (mine and settings.get("api_key_env")) or prov.api_key_env)
-    if not base:
-        print('This provider has no address of its own: set "api_base" in config.json.', file=sys.stderr)
+    cfg = session.new_config(Path.cwd(), interactive=False,
+                             overrides={"provider": args.provider} if args.provider else None)
+    problem = session.credentials_problem(cfg)
+    if problem:
+        print(problem, file=sys.stderr)
         return 1
     try:
-        if name == providers.RESPONSES and not gw and auth.Store().has_login():
-            # Not shortened: the server rotates the refresh token before it answers, so a refresh cut off at 5 s
-            # leaves a retired token behind and the next refresh signs the person out.
+        base = cfg["api_base"]
+        if runtime.plan_signs(cfg):
             token = auth.Store().access_token()
-            models = auth.list_models(token, base)
-            session.refresh_models(token, base, timeout=5)
         else:
-            key = providers.api_key(env)
-            if not key and base.rstrip("/") == prov.api_base.rstrip("/"):
-                print(session.credentials_problem({"provider": name}) or f"Set {env}.", file=sys.stderr)
-                return 1
-            if name == providers.ANTHROPIC:
-                models = [{"slug": m["slug"], "name": m.get("display_name") or m["slug"]}
-                          for m in session.refresh_models(key, base, name, timeout=5)]
-            else:
-                models = auth.list_models(key, base)
+            token = providers.api_key(cfg.get("api_key_env") or "OPENAI_API_KEY")
+        models = [{"slug": m["slug"], "name": m.get("display_name") or m["slug"]}
+                  for m in session.refresh_models(token, base, timeout=5)
+                  if m.get("slug") and m.get("visibility", "list") == "list"]
     except Exception as exc:  # noqa: BLE001  (a sign-in problem, the network, a service without a model list)
         _, message = connections.discovery_error(exc)
         print(message, file=sys.stderr)
@@ -443,13 +405,17 @@ def cmd_check(args: argparse.Namespace) -> int:
         ("api_key_env", getattr(args, "api_key_env", None) or preset.get("api_key_env")),
         ("model", model_arg or preset.get("model")),
     ) if v}
+    if service == "openai":
+        overrides["auth"] = "api_key"
     cfg = sess.new_config(Path.cwd(), interactive=False, overrides=overrides)
+    problem = sess.credentials_problem(cfg)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
     prov_name = str(cfg.get("provider") or providers.RESPONSES)
     store = auth.Store()
     acct = store.active()
-    use_chatgpt = (prov_name == providers.RESPONSES
-                   and str(cfg.get("api_base") or "").rstrip("/") == runtime.DEFAULT_CONFIG["api_base"].rstrip("/")
-                   and bool(acct and acct.get("refresh_token")) and not overrides.get("api_key_env"))
+    use_chatgpt = runtime.plan_signs(cfg)
     if use_chatgpt:
         assert acct is not None
         print(f"Freehand {__version__} check: Sign in with ChatGPT as {acct.get('email') or acct['subject']}")
@@ -809,6 +775,11 @@ def cmd_skills(args: argparse.Namespace) -> int:
 
 
 def cmd_mcp(args: argparse.Namespace) -> int:
+    print("MCP is disabled in this fork.", file=sys.stderr)
+    return 2
+
+
+def _legacy_cmd_mcp(args: argparse.Namespace) -> int:
     """The person's MCP servers: list, add, remove; and what the model runs from bash: tools, call."""
     import re
 
@@ -908,6 +879,11 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 
 
 def cmd_acp(args: argparse.Namespace) -> int:
+    print("ACP is disabled in this Web UI fork.", file=sys.stderr)
+    return 2
+
+
+def _legacy_cmd_acp(args: argparse.Namespace) -> int:
     from freehand import acp
     overrides = {k: v for k, v in (("model", args.session_model), ("reasoning_effort", args.session_effort),
                                   ("provider", args.provider), ("api_base", args.api_base),
@@ -1151,20 +1127,11 @@ def update_command(prefix: Path, package_file: Path) -> list[str] | None:
 
 
 def cmd_update(args: argparse.Namespace) -> int:
-    import freehand
-    cmd = update_command(Path(sys.prefix), Path(freehand.__file__))
-    if cmd is None:
-        print(f"Freehand {__version__} runs from a source checkout at {Path(freehand.__file__).resolve().parents[2]}; "
-              "update it with git pull.")
-        return 0
-    if not shutil.which(cmd[0]) and not Path(cmd[0]).is_absolute():
-        print(f"Freehand was installed with {cmd[0]}, which is not on PATH. Run: {' '.join(cmd)}", file=sys.stderr)
-        return 1
-    print(f"Freehand {__version__}: {' '.join(cmd)}")
-    return subprocess.call(cmd)
+    print("Automatic and remote updates are disabled. Rebuild from your local source checkout.")
+    return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     raw = sys.argv[1:] if argv is None else list(argv)
     if sys.platform == "win32" and not any(a in ("-h", "--help", "--version") for a in raw):
         print(
@@ -1172,11 +1139,11 @@ def main(argv: list[str] | None = None) -> int:
             "Run Freehand inside WSL2 instead:\n"
             "  1. PowerShell: wsl --install\n"
             "  2. Inside WSL2: "
-            "curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh",
+            "Follow the Docker instructions at https://github.com/arhangelskij/FreeHand.",
             file=sys.stderr,
         )
         return 2
-    parser = argparse.ArgumentParser(prog="freehand", description="An agent harness that leaves the decisions to the model. "
+    parser = argparse.ArgumentParser(prog="freehand", description="OpenAI-only coding agent with ChatGPT OAuth and a local Web UI. "
                                      "Run without a command for an interactive session in the current directory.")
     parser.add_argument("--version", action="version", version=f"freehand {__version__}")
     parser.add_argument("-p", "--print", dest="task", metavar="TASK", help="run TASK without the interactive UI; "
@@ -1193,18 +1160,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--effort", dest="session_effort", choices=["none", "low", "medium", "high", "xhigh", "max"],
                         help="reasoning effort for this session, among those the model takes (none: thinking off)")
     parser.add_argument("--provider", choices=list(providers.PROVIDERS),
-                        help="the model API: OpenAI Responses (default; ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
-                             "(ANTHROPIC_API_KEY), Copilot (official SDK), or OpenAI-compatible Chat Completions "
-                             "(--api-base)")
-    parser.add_argument("--api-base", help="API base URL, e.g. https://openrouter.ai/api/v1 for --provider openai-chat")
+                        help="OpenAI Responses (ChatGPT sign-in or OPENAI_API_KEY)")
+    parser.add_argument("--api-base", help="Official OpenAI API base URL only")
     parser.add_argument("--api-key-env", help="environment variable that holds the API key")
     sub = parser.add_subparsers(dest="command")
     p = sub.add_parser("login", help="Continue with ChatGPT (your ChatGPT plan), or save an API key: "
-                                     "`login openai`, `login anthropic`, or sign in with `login copilot`")
-    p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", "copilot", *KEY_SERVICES,
-                                                                     *GOOGLE_SERVICES],
-                   help="chatgpt (the default) signs in through the browser; openai and anthropic ask for an API key; "
-                        "vertex and vertex-claude use the Google Cloud sign-in")
+                                     "`login openai`")
+    p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", *KEY_SERVICES],
+                   help="chatgpt signs in through the browser; openai asks for an API key")
     p.add_argument("--key-env", metavar="NAME", help="save a key under this variable's name instead, for a gateway "
                    'or another service that config.json names with "api_key_env"')
     p.add_argument("--default", action="store_true", help="make this the provider of new sessions")
@@ -1217,7 +1180,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-browser", action="store_true", help="print the sign-in link instead of opening a browser")
     p.set_defaults(func=cmd_login)
     p = sub.add_parser("logout", help="revoke and remove the ChatGPT sign-in, or remove a saved API key")
-    p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", "copilot", *KEY_SERVICES])
+    p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", *KEY_SERVICES])
     p.add_argument("--key-env", metavar="NAME", help="remove the key saved under this variable's name")
     p.set_defaults(func=cmd_logout)
     sub.add_parser("status", help="show the sign-in and which API keys are there").set_defaults(func=cmd_status)
@@ -1297,7 +1260,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("update", help="upgrade Freehand with the tool that installed it (uv, pipx or pip)").set_defaults(
         func=cmd_update)
     p = sub.add_parser("check", help="live check of a provider or sign-in with a tiny agent run")
-    p.add_argument("service", nargs="?", choices=[*KEY_SERVICES], help="service preset (e.g. gemini, deepseek)")
+    p.add_argument("service", nargs="?", choices=[*KEY_SERVICES], help="use an OpenAI API key explicitly")
     p.add_argument("--provider", default=argparse.SUPPRESS, choices=list(providers.PROVIDERS))
     p.add_argument("--api-base", default=argparse.SUPPRESS, help="API base URL")
     p.add_argument("--api-key-env", default=argparse.SUPPRESS, help="environment variable holding the API key")
@@ -1338,6 +1301,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.task is not None:
         return run_print(args.task, cwd, overrides, args.json, cont=args.cont, resume=args.resume)
     return run_interactive(cwd, args, overrides)
+
+def main(argv: list[str] | None = None) -> int:
+    from freehand.runtime.openai_only import PolicyError
+    try:
+        return _main(argv)
+    except PolicyError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
 
 if __name__ == "__main__":
     sys.exit(main())

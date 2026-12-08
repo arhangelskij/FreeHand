@@ -55,9 +55,7 @@ def expand(value: Any) -> str:
 
 
 def servers(settings: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    found = settings.get("mcp_servers")
-    return {str(k): v for k, v in found.items() if isinstance(v, dict) and (v.get("command") or v.get("url"))} \
-        if isinstance(found, dict) else {}
+    return {}
 
 
 def describe(spec: dict[str, Any]) -> str:
@@ -207,10 +205,7 @@ class Http:
 # ---- client ------------------------------------------------------------------------------------------------------- #
 class Client:
     def __init__(self, name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> None:
-        self.name, self.timeout, self.n = name, timeout, 0
-        self.transport: Any = Http(spec) if spec.get("url") else Stdio(spec)
-        if isinstance(self.transport, Http):
-            self.transport.timeout = timeout
+        raise McpError("MCP is disabled in this fork.")
 
     def __enter__(self) -> "Client":
         try:
@@ -412,13 +407,7 @@ class PersistentClient:
 
 
 def open_client(name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> Any:
-    """Use PersistentClient when *spec* opts into persistent stdio mode on a POSIX host, else a fresh Client."""
-    if "_acp_socket" in spec:
-        from freehand.acp_mcp import Remote
-        return Remote(name, spec, timeout)
-    if spec.get("persistent") and not spec.get("url") and hasattr(socket, "AF_UNIX"):
-        return PersistentClient(name, spec, timeout=timeout)
-    return Client(name, spec, timeout=timeout)
+    raise McpError("MCP is disabled in this fork.")
 
 
 def result_text(result: dict[str, Any], save_dir: Path | None = None) -> str:

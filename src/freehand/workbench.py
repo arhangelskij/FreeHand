@@ -223,26 +223,15 @@ def validate_advanced(values: dict) -> None:
             from freehand.runtime.compaction import validate
             validate(value)
         elif key == "api_base":
-            endpoint(value)
+            require(isinstance(value, str) and value.rstrip("/") == "https://api.openai.com/v1",
+                    "Only the official OpenAI Responses endpoint is enabled.")
         elif key == "gateway":
-            require(isinstance(value, dict)
-                    and set(value) <= {"api_base", "api_key_env", "accounts", "anthropic_api_base"},
-                    "Gateway uses api_base, api_key_env, accounts and optional anthropic_api_base.")
-            endpoint(value.get("api_base"))
-            if "anthropic_api_base" in value:
-                endpoint(value["anthropic_api_base"])
-            accounts = value.get("accounts", {})
-            require(isinstance(accounts, dict) and len(accounts) <= 100
-                    and all(isinstance(k, str) and isinstance(v, str) for k, v in accounts.items()),
-                    "Gateway accounts must map model prefixes to account names.")
-            key_env = value.get("api_key_env", "OPENAI_API_KEY")
-            require(isinstance(key_env, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_env),
-                    "Choose the environment variable containing the gateway key.")
+            require(False, "Gateways are disabled in this fork.")
         elif key == "provider":
             from freehand.runtime import providers
             require(value in providers.PROVIDERS, "Unknown provider.")
         elif key == "auth":
-            require(value in ("auto", "chatgpt", "api_key", "google", "none"), "Unknown authentication method.")
+            require(value in ("auto", "chatgpt", "api_key"), "Unknown authentication method.")
         elif key == "api_key_env":
             require(isinstance(value, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value),
                     "Choose the environment variable containing the API key.")
@@ -402,7 +391,7 @@ class Workbench:
             return {"values": {k: v for k, v in settings.items() if k in ADVANCED},
                     "defaults": {"models": session.DEFAULT_MODELS,
                                  "reasoning_effort": session.DEFAULT_CONFIG["reasoning_effort"]},
-                    "providers": ["openai-responses", "openai-chat", "anthropic", "copilot"]}
+                    "providers": ["openai-responses"]}
         if action == "skills":
             root = auth.home() / "skills"
             rows = []

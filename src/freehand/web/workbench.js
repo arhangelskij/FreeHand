@@ -2064,13 +2064,11 @@
       const profileName = textBox(profile?.name || "", "text", tr("e.g. Work gateway", "例如：工作网关"));
       profileName.setAttribute("aria-label", "Connection name");
       let makeDefault = false, removeKey = false;
-      const protocols = { "openai-responses": "OpenAI Responses", "openai-chat": "OpenAI Chat Completions",
-        anthropic: "Anthropic Messages", copilot: "GitHub Copilot (official SDK)" };
+      const protocols = { "openai-responses": "OpenAI Responses" };
       const provider = select(data.providers.map((p) => [p, protocols[p] || p]), values.provider || "openai-responses");
       provider.setAttribute("aria-label", "Protocol");
       const authentication = select([["auto", tr("Automatic", "自动")], ["api_key", tr("API key", "API 密钥")],
-        ["chatgpt", tr("ChatGPT sign-in", "ChatGPT 登录")], ["google", tr("Google Cloud sign-in", "Google Cloud 登录")],
-        ["none", tr("No authentication", "无需认证")]],
+        ["chatgpt", tr("ChatGPT sign-in", "ChatGPT 登录")]],
       values.auth || "auto");
       authentication.setAttribute("aria-label", "Authentication");
       const fields = {};

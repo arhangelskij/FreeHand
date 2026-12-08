@@ -38,6 +38,7 @@ from freehand import __version__, connections, export, mcp, modelicons, session,
 from freehand.control import IMAGES_MAX, ControlError, Controller, history
 from freehand.html_preview import HTML_FILES, HTMLPreviews
 from freehand.runtime import auth, providers
+from freehand.runtime.openai_only import PolicyError
 from freehand.runtime.agent import plan_signs
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -70,7 +71,7 @@ FILES_MAX = 20000              # files looked through for an @ mention
 MAX_LISTED = 60                                   # projects in the sidebar, and sessions sent for each, at first
 PICTURE = re.compile(r"\d{4}\.(png|jpg|gif|webp)")    # an image kept with a session (export.store_image)
 # the page's own slash commands: a command file or skill of the same name does not take their place
-PAGE_COMMANDS = ("new", "model", "effort", "diff", "undo", "rewind", "context", "rename", "export", "copy", "mcp",
+PAGE_COMMANDS = ("new", "model", "effort", "diff", "undo", "rewind", "context", "rename", "export", "copy",
                  "skills", "login", "settings", "help", "pin", "archive")
 SETTINGS = {"show_thinking": (None, "titles", "full", "off"), "web_theme": (None, "system", "light", "dark"),
             "notify": (None, "bell", "system", "off"), "progress_updates": (None, False, True),
@@ -443,13 +444,7 @@ class Hub:
 
     def ready(self, settings: dict[str, Any]) -> bool:
         """Whether a new session would have something to sign its requests with."""
-        cfg = {k: settings.get(k) for k in ("provider", "api_base", "api_key_env", "auth")}
-        if settings.get("gateway"):
-            return True
-        if settings.get("active_connection"):
-            from freehand import connections
-            return connections.credential(settings)["ready"]
-        return session.credentials_problem({k: v for k, v in cfg.items() if v is not None}) is None
+        return session.credentials_problem(settings) is None
 
     def credentials(self) -> list[dict[str, Any]]:
         """Every credential Freehand could use; never the credentials themselves."""
@@ -459,24 +454,14 @@ class Hub:
         rows = [{"id": "chatgpt", "label": "ChatGPT", "present": signed_in, "source": "sign-in" if signed_in else "",
                  "detail": str(acct.get("email") or acct.get("plan") or "") if signed_in else "", "primary": True}]
         rows[0]["name"] = "ChatGPT"
-        from freehand.runtime import copilot
-        ready = copilot.ready()
-        rows.append({"id": "copilot", "name": "GitHub Copilot", "label": "GitHub Copilot",
-                     "present": ready, "source": "sign-in" if ready else "",
-                     "detail": copilot.cached_status().get("login", ""), "provider": providers.COPILOT,
-                     "primary": True})
+
         saved = store.api_keys()
         for name, (label, prov, env) in KEYS.items():
             source = "environment" if os.environ.get(env) else "saved" if saved.get(env) else ""
             rows.append({"id": name, "label": label, "name": session.SERVICES[name]["label"], "present": bool(source),
                          "source": source, "detail": env, "provider": prov,
                          "primary": name in ("openai", "anthropic")})
-        google = auth.google_problem() is None                  # Vertex AI: the Google Cloud sign-in, no key
-        for name, spec in session.SERVICES.items():
-            if spec.get("auth") == "google":
-                rows.append({"id": name, "label": spec["label"], "name": spec["label"], "present": google,
-                             "source": "sign-in" if google else "", "detail": "Google Cloud sign-in",
-                             "provider": spec["provider"], "primary": False})
+
         return rows
 
     @staticmethod
@@ -523,8 +508,7 @@ class Hub:
             raise ApiError(400, "No key was given.")
         _, provider, env = KEYS[service]
         store = auth.Store()
-        from freehand.runtime import copilot
-        others = store.has_login() or copilot.ready() or any(providers.api_key(v[2]) for v in KEYS.values())
+        others = store.has_login() or any(providers.api_key(v[2]) for v in KEYS.values())
         preset = self.preset(service) if make_default or not others else None
         store.set_api_key(env, key.strip())
         if preset is not None:
@@ -532,9 +516,6 @@ class Hub:
 
     def use_service(self, service: str) -> None:
         """Make an already-configured built-in service (or chatgpt) the default for new sessions."""
-        if service == "copilot":
-            session.set_default_provider(providers.COPILOT)
-            return
         if service == "chatgpt":
             session.set_default_provider(providers.RESPONSES, self.preset(service))
             return
@@ -547,7 +528,7 @@ class Hub:
         """The settings that pick *service* out of the others on its provider. The sign-in and an OpenAI key share
         one provider, and auth says which of the two signs (without it the sign-in always would)."""
         if service == "chatgpt":
-            return {"auth": "auto"}
+            return {"auth": "chatgpt"}
         if service == "openai":
             return {"auth": "api_key"}
         try:
@@ -559,48 +540,15 @@ class Hub:
         store = auth.Store()
         if service in KEYS:
             store.set_api_key(KEYS[service][2], None)
-        elif service == "copilot":
-            from freehand.runtime import copilot
-            try:
-                copilot.invoke("logout")
-            except copilot.CopilotError as exc:
-                raise ApiError(400, str(exc)) from None
+
         elif service == "chatgpt":
             auth.logout(store)
         else:
             raise ApiError(400, "There is no such credential.")
 
     def sign_in_copilot(self) -> dict[str, Any]:
-        from freehand.runtime import copilot
-        if not copilot.available():
-            raise ApiError(400, copilot.INSTALL)
-        state: dict[str, Any] = {"url": None, "code": None, "error": None, "done": False, "service": "copilot"}
-        ready = threading.Event()
+        raise ApiError(400, "GitHub Copilot is disabled in this fork.")
 
-        def notify(message: dict) -> None:
-            if message.get("login"):
-                state.update(message["login"])
-                ready.set()
-
-        def run() -> None:
-            try:
-                result = copilot.invoke("login", notify=notify, timeout=600)
-                if not result.get("authenticated"):
-                    raise copilot.CopilotError("GitHub Copilot sign-in was not completed.")
-                state["done"] = True
-            except copilot.CopilotError as exc:
-                state["error"] = str(exc)
-            except Exception:
-                state["error"] = "Could not sign in with GitHub Copilot. Check the SDK installation and network."
-            finally:
-                ready.set()
-        with self._signin_lock:
-            if self.signin.get("service") == "copilot" and not (self.signin.get("done") or self.signin.get("error")):
-                return dict(self.signin)
-            self.signin = state
-        threading.Thread(target=run, name="freehand-copilot-signin", daemon=True).start()
-        ready.wait(1)
-        return dict(state)
 
     def sign_in(self) -> dict[str, Any]:
         """Start the ChatGPT sign-in: the browser part happens at the address returned, and settings() says when
@@ -823,9 +771,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/":
                 data = themed(data)
             self.reply(200, data, kind, {
-                "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob: "
-                                           # site icons of web links in replies (md.js `webIcon`)
-                                           "https://www.google.com https://*.gstatic.com; "
+                "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; "
                                            "frame-src 'self' blob: http://localhost:* http://127.0.0.1:*; "
                                            "frame-ancestors 'none'"})
             return
@@ -835,7 +781,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"error": str(exc), "code": exc.code}, exc.status)
         except ApiError as exc:
             self.json(exc.payload, exc.status)
-        except (ControlError, session.SettingsError) as exc:
+        except (ControlError, session.SettingsError, PolicyError) as exc:
             self.json({"error": str(exc), "code": "refused", "detail": getattr(exc, "detail", "")}, 409)
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -1060,7 +1006,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(exc.payload, exc.status)
         except workbench.WorkbenchError as exc:
             self.json({"error": str(exc), "code": exc.code}, exc.status)
-        except (ControlError, session.SettingsError) as exc:
+        except (ControlError, session.SettingsError, PolicyError) as exc:
             self.json({"error": str(exc), "code": "refused", "detail": getattr(exc, "detail", "")}, 409)
         except Exception as exc:  # noqa: BLE001
             self.json(unexpected(exc), 500)
@@ -1120,26 +1066,7 @@ class Handler(BaseHTTPRequestHandler):
             hub.sign_out(str(data.get("service")))
             return hub.settings(hub.location(data))
         if parts == ["api", "mcp"]:
-            name, raw = str(data.get("name") or ""), session.read_settings().get("mcp_servers")
-            raw = raw if isinstance(raw, dict) else {}
-            if data.get("remove"):
-                session.save_setting("mcp_servers", {k: v for k, v in raw.items() if k != name})
-                return hub.settings(hub.location(data))
-            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
-                raise ApiError(400, "A server's name is letters, digits, `_`, `.` and `-`.")
-            if "command_line" in data or "pairs_line" in data:
-                argv, pairs = workbench.parse_mcp(str(data.get("command_line") or ""),
-                                                   str(data.get("pairs_line") or ""))
-                data = {**data, "argv": argv, "pairs": pairs}
-            pairs = {k: v for k, v in (data.get("pairs") or {}).items() if isinstance(k, str) and isinstance(v, str)}
-            if str(data.get("url") or "").startswith(("http://", "https://")):
-                spec: dict[str, Any] = {"url": str(data["url"]), **({"headers": pairs} if pairs else {})}
-            elif isinstance(data.get("argv"), list) and data["argv"] and all(isinstance(a, str) for a in data["argv"]):
-                spec = {"command": data["argv"][0], "args": data["argv"][1:], **({"env": pairs} if pairs else {})}
-            else:
-                raise ApiError(400, "Give the command that starts the server, or its http(s) address.")
-            session.save_setting("mcp_servers", {**raw, name: spec})
-            return hub.settings(hub.location(data))
+            raise ApiError(400, "MCP is disabled in this fork.")
         if len(parts) == 4 and parts[:2] == ["api", "sessions"]:
             c, action = hub.controller(parts[2]), parts[3]
             if action == "file-action":
@@ -1224,7 +1151,8 @@ class Handler(BaseHTTPRequestHandler):
 def make_server(cwd: Path, port: int = 0) -> tuple[ThreadingHTTPServer, Hub]:
     hub = Hub(cwd)
     handler = type("FreehandHandler", (Handler,), {"hub": hub})
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    bind = "0.0.0.0" if os.environ.get("FREEHAND_DOCKER_BIND") == "1" else "127.0.0.1"
+    httpd = ThreadingHTTPServer((bind, port), handler)
     httpd.daemon_threads = True
     close = httpd.server_close
 

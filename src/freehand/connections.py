@@ -90,29 +90,20 @@ def switch_provider(settings: dict, name: str, extra: dict) -> tuple[dict, list[
 
 
 def credential(config: dict) -> dict:
-    prov = providers.get(config.get("provider") or providers.RESPONSES)
-    if prov.name == providers.COPILOT:
-        from freehand.runtime import copilot
-        return {"source": "sign-in" if copilot.ready() else "", "variable": "COPILOT_GITHUB_TOKEN",
-                "ready": copilot.ready(), "saved": False}
-    mode = config.get("auth") or "auto"
-    if mode == "google":                                    # Vertex AI: the Google Cloud sign-in, never a saved key
-        ready = auth.google_problem() is None
-        return {"source": "sign-in" if ready else "", "variable": "", "ready": ready, "saved": False}
-    env = (config.get("gateway") or {}).get("api_key_env") or config.get("api_key_env") or prov.api_key_env
-    source = ""
-    if mode == "none":
-        source = "none"
+    from freehand.runtime.agent import plan_signs
+    from freehand.runtime.openai_only import require_config
+    env = str(config.get("api_key_env") or "OPENAI_API_KEY")
+    try:
+        require_config(config)
+    except ValueError:
+        return {"source": "", "variable": env, "ready": False, "saved": False}
+    store = auth.Store()
+    saved = bool(store.api_keys().get(env))
+    if plan_signs(config):
+        source = "sign-in" if store.has_login() else ""
     else:
-        from freehand.runtime.agent import plan_signs
-        if plan_signs(config):
-            source = "sign-in" if auth.Store().has_login() else ""
-        elif os.environ.get(env):
-            source = "environment"
-        elif auth.Store().api_keys().get(env):
-            source = "saved"
-    return {"source": source, "variable": env, "ready": bool(source),
-            "saved": bool(auth.Store().api_keys().get(env))}
+        source = "environment" if os.environ.get(env) else "saved" if saved else ""
+    return {"source": source, "variable": env, "ready": bool(source), "saved": saved}
 
 
 def service_preset(name: str, spec: dict) -> dict:
@@ -139,17 +130,8 @@ def overview() -> dict:
               "default_model": session.DEFAULT_MODELS.get(p["config"].get("provider") or providers.RESPONSES),
               "models": p.get("models") if isinstance(p.get("models"), list) else None}
              for cid, p in data["connections"].items()]
-    presets[:0] = [
-        {"id": "custom", "name": "Custom compatible service", "config": {"provider": providers.CHAT,
-         "auth": "api_key"}},
-        {"id": "copilot", "name": "GitHub Copilot", "config": {"provider": providers.COPILOT, "auth": "auto"}},
-        {"id": "chatgpt", "name": "ChatGPT sign-in", "config": {"provider": providers.RESPONSES,
-         "auth": "chatgpt"}},
-        {"id": "ollama", "name": "Ollama (local)", "config": {"provider": providers.CHAT,
-         "api_base": "http://localhost:11434/v1", "auth": "none"}},
-        {"id": "lmstudio", "name": "LM Studio (local)", "config": {"provider": providers.CHAT,
-         "api_base": "http://localhost:1234/v1", "auth": "none"}},
-    ]
+    presets.insert(0, {"id": "chatgpt", "name": "ChatGPT sign-in",
+                       "config": {"provider": providers.RESPONSES, "auth": "chatgpt"}})
     return {"active": data["active_connection"], "items": items, "presets": presets}
 
 
@@ -160,6 +142,11 @@ def validate(config: Any) -> dict:
     validate_advanced(config)
     config = {k: deepcopy(v) for k, v in config.items() if v is not None}
     config.setdefault("provider", providers.RESPONSES)
+    from freehand.runtime.openai_only import require_config
+    try:
+        require_config(config)
+    except ValueError as exc:
+        require(False, str(exc))
     require(config.get("auth") != "none" or config["provider"] != providers.ANTHROPIC,
             "Anthropic Messages currently requires an API key; use an API-key connection.")
     if config["provider"] == providers.COPILOT:
@@ -282,7 +269,7 @@ def mutate(request: dict) -> dict:
                 activate(data, cid)
         elif operation == "activate":
             require(cid is not None, "Choose a connection.")
-            config = profiles[cid]["config"]
+            config = validate(profiles[cid]["config"])
             if request.get("model") is not None:
                 # A pick from the grouped picker for a connection without a default model: only the model is
                 # set on the stored profile, never a config snapshot from the client (edits made elsewhere survive).
@@ -319,7 +306,7 @@ def picker_config(cid: str | None, cwd: Path) -> dict:
     picker shows without activating it. The active connection's gateway and overrides must not leak into it."""
     data = materialize(session.read_settings())
     require(isinstance(cid, str) and cid in data["connections"], "Connection not found.", 404)
-    config = data["connections"][cid]["config"]
+    config = validate(data["connections"][cid]["config"])
     cfg = session.new_config(cwd, interactive=True, overrides={"provider": config.get("provider")
                                                               or providers.RESPONSES})
     # Do not let the active connection's gateway or model overrides leak into the selected connection.

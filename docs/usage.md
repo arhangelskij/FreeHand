@@ -1,10 +1,12 @@
 # Usage
 
+> This guide retains some upstream CLI descriptions for reference. Use the [Docker guide](container.md) for installation. Only OpenAI Responses with ChatGPT OAuth or an OpenAI API key is supported; MCP, ACP, custom gateways and remote updates are disabled.
+
 ## Commands
 
 ```bash
 freehand login            # Continue with ChatGPT: requests count toward your ChatGPT plan (Plus or Pro)
-freehand login anthropic  # or save an API key instead (also: login openai); it is asked for, never an argument
+freehand login openai     # alternatively, save an OpenAI API key; never passed as an argument
 freehand status           # which credentials are there
 cd your/project
 freehand                  # interactive session in this directory
@@ -25,7 +27,7 @@ freehand sessions         # list (--all), `sessions export <id> [-o page.html]`,
 freehand stats            # token use over the last 7 days, next to Codex and Claude Code from their local logs
 freehand doctor           # offline environment and security self-check (no API calls)
 freehand gc               # reclaim disk space under ~/.freehand (--days 30, --dry-run)
-freehand update           # upgrade with whichever tool installed Freehand
+# Update this fork by rebuilding the Docker image from your local source checkout.
 ```
 
 Without a ChatGPT sign-in, the OpenAI API key is used: `OPENAI_API_KEY`, or the one saved with

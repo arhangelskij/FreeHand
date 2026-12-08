@@ -17,3 +17,7 @@ node_modules/
 # Self-contained desktop CLI build output
 /desktop/runtime/
 /desktop/.pyinstaller/
+
+# Local Docker project and configuration
+/workspace/
+/.env

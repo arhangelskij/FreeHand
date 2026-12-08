@@ -23,13 +23,12 @@ except ImportError:
 
 from freehand import modelmetadata
 from freehand.runtime import auth, providers
-from freehand.runtime.agent import DEFAULT_CONFIG, base_model
+from freehand.runtime.agent import DEFAULT_CONFIG, base_model, plan_signs
 
 PROMPT = Path(__file__).resolve().parent / "prompt.md"
 DEFAULT_MODEL = "gpt-6.1-sol"
-DEFAULT_MODELS = {providers.RESPONSES: DEFAULT_MODEL, providers.ANTHROPIC: "claude-opus-5-5", providers.CHAT: None,
-                  providers.COPILOT: "auto"}
-DEFAULT_CATALOG_URL = "https://models.dev/api.json"
+DEFAULT_MODELS = {providers.RESPONSES: DEFAULT_MODEL}
+DEFAULT_CATALOG_URL = None
 TRASHED_AT = ".trashed-at"
 # Appended to the system prompt in web and desktop sessions only, the interfaces that render Markdown images; the
 # terminal interface and headless runs keep prompt.md as the paper gives it.
@@ -56,61 +55,6 @@ PROJECT_FILES = ("AGENTS.md", "CLAUDE.md")     # per directory, the first that e
 # Built-in service presets for `freehand login <service>` (label, provider, api_key_env, api_base, default_model).
 SERVICES: dict[str, dict[str, Any]] = {
     "openai": {"label": "OpenAI", "provider": providers.RESPONSES, "api_key_env": "OPENAI_API_KEY"},
-    "anthropic": {"label": "Anthropic", "provider": providers.ANTHROPIC, "api_key_env": "ANTHROPIC_API_KEY"},
-    "openrouter": {"label": "OpenRouter", "provider": providers.CHAT, "api_key_env": "OPENROUTER_API_KEY",
-                   "api_base": "https://openrouter.ai/api/v1", "model": "anthropic/claude-opus-5.5"},
-    "gemini": {"label": "Google Gemini", "provider": providers.CHAT, "api_key_env": "GEMINI_API_KEY",
-               "api_base": "https://generativelanguage.googleapis.com/v1beta/openai",
-               "model": "gemini-4-neon"},
-    "deepseek": {"label": "DeepSeek", "provider": providers.CHAT, "api_key_env": "DEEPSEEK_API_KEY",
-                 "api_base": "https://api.deepseek.com/v1", "model": "deepseek-v4-pro"},
-    "kimi": {"label": "Moonshot Kimi", "provider": providers.CHAT, "api_key_env": "MOONSHOT_API_KEY",
-             "api_base": "https://api.moonshot.ai/v1", "model": "kimi-k3.1-pro"},
-    "kimi-cn": {"label": "Moonshot Kimi (CN)", "provider": providers.CHAT, "api_key_env": "MOONSHOT_API_KEY",
-                "api_base": "https://api.moonshot.cn/v1", "model": "kimi-k3.1-pro"},
-    "qwen": {"label": "Alibaba Qwen", "provider": providers.CHAT, "api_key_env": "DASHSCOPE_API_KEY",
-             "api_base": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "model": "qwen3.8-max"},
-    "qwen-cn": {"label": "Alibaba Qwen (CN)", "provider": providers.CHAT, "api_key_env": "DASHSCOPE_API_KEY",
-                "api_base": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen3.8-max"},
-    "zai": {"label": "Z.ai GLM", "provider": providers.CHAT, "api_key_env": "ZAI_API_KEY",
-            "api_base": "https://api.z.ai/api/paas/v4", "model": "glm-5.3"},
-    "zhipu": {"label": "Zhipu GLM (CN)", "provider": providers.CHAT, "api_key_env": "ZHIPU_API_KEY",
-              "api_base": "https://open.bigmodel.cn/api/paas/v4", "model": "glm-5.3"},
-    "minimax": {"label": "MiniMax", "provider": providers.CHAT, "api_key_env": "MINIMAX_API_KEY",
-                "api_base": "https://api.minimax.io/v1", "model": "MiniMax-M3"},
-    "minimax-cn": {"label": "MiniMax (CN)", "provider": providers.CHAT, "api_key_env": "MINIMAX_API_KEY",
-                   "api_base": "https://api.minimax.cn/v1", "model": "MiniMax-M3"},
-    "xai": {"label": "xAI", "provider": providers.CHAT, "api_key_env": "XAI_API_KEY",
-            "api_base": "https://api.x.ai/v1", "model": "grok-4.7"},
-    "groq": {"label": "Groq", "provider": providers.CHAT, "api_key_env": "GROQ_API_KEY",
-             "api_base": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b"},
-    "mistral": {"label": "Mistral", "provider": providers.CHAT, "api_key_env": "MISTRAL_API_KEY",
-                "api_base": "https://api.mistral.ai/v1", "model": "mistral-large-4"},
-    # A Bedrock API key is sent as the Anthropic SDK's key or a bearer token; both routes have no GET /models, and
-    # which models an account may call depends on the account and its region, so the model is only a starting point.
-    "bedrock": {"label": "Amazon Bedrock", "provider": providers.ANTHROPIC, "api_key_env": "AWS_BEARER_TOKEN_BEDROCK",
-                "api_base": "https://bedrock-runtime.{region}.amazonaws.com/anthropic", "region": "us-east-1",
-                "model": "global.anthropic.claude-opus-5-5"},
-    "bedrock-openai": {"label": "Bedrock (OpenAI API)", "provider": providers.CHAT,
-                       "api_key_env": "AWS_BEARER_TOKEN_BEDROCK",
-                       "api_base": "https://bedrock-runtime.{region}.amazonaws.com/openai/v1", "region": "us-east-1",
-                       "model": "openai.gpt-oss-120b-1:0"},
-    # Azure names a model by the deployment the person made of it, so the model is asked for ("deployment") and the
-    # preset's is only the name offered first. Each key variable is the one its vendor's own SDK reads.
-    "azure": {"label": "Azure OpenAI", "provider": providers.RESPONSES, "api_key_env": "AZURE_OPENAI_API_KEY",
-              "api_base": "https://{resource}.openai.azure.com/openai/v1", "model": DEFAULT_MODEL, "deployment": True},
-    "azure-claude": {"label": "Azure Foundry Claude", "provider": providers.ANTHROPIC,
-                     "api_key_env": "ANTHROPIC_FOUNDRY_API_KEY",
-                     "api_base": "https://{resource}.services.ai.azure.com/anthropic", "model": "claude-opus-5-5",
-                     "deployment": True},
-    # Vertex AI signs requests with the person's Google Cloud sign-in instead of a key (auth "google"), in their
-    # project; the global location, which Google recommends for its newest models, so the project is all that is asked
-    "vertex": {"label": "Google Vertex AI", "provider": providers.CHAT, "auth": "google",
-               "api_base": "https://aiplatform.googleapis.com/v1/projects/{project}/locations/global/endpoints/openapi",
-               "model": "google/gemini-4-neon"},
-    "vertex-claude": {"label": "Vertex AI Claude", "provider": providers.ANTHROPIC, "auth": "google",
-                      "api_base": "https://aiplatform.googleapis.com/v1/projects/{project}/locations/global",
-                      "model": "claude-opus-5-5"},
 }
 # What a preset's address leaves open ("{region}"), filled in at sign-in: the pattern a value must match, so that no
 # value can move the address to another host, and how one is described.
@@ -384,36 +328,20 @@ def set_default_provider(name: str, extra: dict[str, Any] | None = None) -> list
 
 
 def credentials_problem(cfg: dict[str, Any]) -> str | None:
-    """Why a session with this config has nothing to sign its requests with, in words for the person. None when it
-    has, and for any service but the two public ones: a gateway or a local server may need no key at all."""
-    name = str(cfg.get("provider") or providers.RESPONSES)
-    prov = providers.get(name)
-    if name == providers.COPILOT:
-        from freehand.runtime import copilot
-        if not copilot.available():
-            return copilot.INSTALL
-        return None if copilot.ready() else "Not signed in with GitHub Copilot. Run `freehand login copilot`."
+    """Check only the enabled OpenAI credentials."""
+    from freehand.runtime.openai_only import require_config
+    try:
+        require_config(cfg)
+    except ValueError as exc:
+        return str(exc)
     mode = str(cfg.get("auth") or "auto")
-    env = str(cfg.get("api_key_env") or prov.api_key_env)
-    if mode == "google":
-        return auth.google_problem()
-    if mode == "none" or name == providers.CHAT:
+    if plan_signs(cfg):
+        return None if auth.Store().has_login() else "Not signed in with ChatGPT. Run freehand login."
+    if mode in ("auto", "api_key") and providers.api_key(str(cfg.get("api_key_env") or "OPENAI_API_KEY")):
         return None
-    if str(cfg.get("api_base") or prov.api_base).rstrip("/") != prov.api_base.rstrip("/"):
-        return None
-    if name == providers.RESPONSES and mode in ("auto", "chatgpt") and auth.Store().has_login():
-        return None                         # (only OpenAI's own address gets the sign-in: agent.plan_signs)
-    if mode in ("auto", "api_key") and providers.api_key(env):
-        return None
-    if name == providers.ANTHROPIC:
-        return (f"No Anthropic API key. Save one with `freehand login anthropic`, or set {env}.\n"
-                "(Claude subscriptions cannot be used; Claude models need an API key.)")
-    if mode == "chatgpt":
-        return "Not signed in with ChatGPT. Run `freehand login`."
-    return ("Not signed in. One of these sets Freehand up:\n"
-            "  freehand login             sign in with ChatGPT (uses your Plus or Pro plan)\n"
-            f"  freehand login openai      save an OpenAI API key (or set {env})\n"
-            "  freehand login anthropic   save an Anthropic API key and use Claude models")
+    if mode == "api_key":
+        return "No OpenAI API key. Run freehand login openai."
+    return "Sign in with ChatGPT (freehand login) or set an OpenAI API key."
 
 
 def models_cache() -> dict[str, Any]:
@@ -427,6 +355,8 @@ def models_cache() -> dict[str, Any]:
 def refresh_models(token: str, api_base: str, provider: str = providers.RESPONSES,
                    timeout: float = 60) -> list[dict[str, Any]]:
     """Fetch the model list with its metadata (context windows) and cache it in $FREEHAND_HOME/models.json."""
+    from freehand.runtime.openai_only import require_config
+    require_config({"provider": provider, "api_base": api_base})
     if provider == providers.ANTHROPIC:
         with providers.anthropic_client(token, api_base, max_retries=0, timeout=timeout) as client:
             # One page is enough for discovery; iterating the SDK pager can issue unbounded requests.
@@ -458,51 +388,8 @@ def refresh_models(token: str, api_base: str, provider: str = providers.RESPONSE
 
 
 def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
-    """Sync model context windows and per-token pricing from an external JSON catalog (default: models.dev/api.json)
-    into models.json, including output limits and capabilities. Returns the number of updated model entries;
-    returns 0 if catalog sync is disabled."""
-    settings = load_settings()
-    target = url if url is not None else settings.get("model_catalog_url", DEFAULT_CATALOG_URL)
-    if not target:
-        return 0
-    raw = auth.get_json(str(target), timeout=timeout)
-    if not isinstance(raw, dict):
-        return 0
-    updates: dict[str, dict[str, Any]] = modelmetadata.build(raw)
-    efforts = modelmetadata.build_efforts(raw)
-    for prov in raw.values():
-        models = prov.get("models") if isinstance(prov, dict) else None
-        if not isinstance(models, dict):
-            continue
-        for slug, info in models.items():
-            if not isinstance(info, dict):
-                continue
-            entry: dict[str, Any] = {}
-            if info.get("name"):
-                entry["display_name"] = str(info["name"])
-            cost = info.get("cost") if isinstance(info.get("cost"), dict) else None
-            if cost and isinstance(cost.get("input"), (int, float)) and isinstance(cost.get("output"), (int, float)):
-                inp = float(cost["input"]) / 1e6
-                out = float(cost["output"]) / 1e6
-                cr = float(cost.get("cache_read") if isinstance(cost.get("cache_read"), (int, float)) else 0.0) / 1e6
-                cw_raw = cost.get("cache_write")
-                cw = float(cw_raw) / 1e6 if isinstance(cw_raw, (int, float)) else inp
-                entry["pricing"] = {"input": inp, "cached_input": cr, "cache_write": cw, "output": out}
-            if entry:
-                for key in dict.fromkeys((str(slug), str(slug).rsplit("/", 1)[-1])):
-                    updates.setdefault(key, {}).update(entry)
-    if not updates:
-        return 0
-    with _settings_lock():
-        cache = models_cache()
-        known = cache.get("models") if isinstance(cache.get("models"), dict) else {}
-        for slug, entry in updates.items():
-            prev = known.get(slug) if isinstance(known.get(slug), dict) else {}
-            known[slug] = {**prev, **entry}
-        _atomic_write_json(auth.home() / "models.json", {"fetched": time.time(), "catalog_synced": time.time(),
-                                                          "models": known,
-                                                          "efforts": efforts or cache.get("efforts") or {}})
-    return len(updates)
+    """External catalog downloads are disabled in the OpenAI-only fork."""
+    return 0
 
 
 def models_stale() -> bool:
@@ -530,32 +417,24 @@ def model_metadata(model: str, *, cache: dict[str, Any] | None = None) -> dict[s
 
 def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
     """The config.json a session started in *cwd* now would get: the settings, the gateway's route, the overrides."""
+    from freehand.runtime.openai_only import require_config
     settings = load_settings()
-    gw = settings.get("gateway")
-    gw = gw if isinstance(gw, dict) and gw.get("api_base") else None
-    if (overrides or {}).get("provider"):
-        gw = None
-    route = None
-    if gw:
-        model = str((overrides or {}).get("model") or settings.get("model") or DEFAULT_MODEL)
-        route = {"model": model, **gateway_route(model, gw)}
-    name = ((route or {}).get("provider") or (overrides or {}).get("provider")
-            or settings.get("provider") or providers.RESPONSES)
+    overrides = dict(overrides or {})
+    if overrides.get("api_key_env") and "auth" not in overrides:
+        overrides["auth"] = "api_key"
+    require_config({**settings, **overrides})
+    name = overrides.get("provider") or settings.get("provider") or providers.RESPONSES
     prov = providers.get(name)
     config: dict[str, Any] = {"provider": name, "model": DEFAULT_MODELS.get(name),
                               "reasoning_effort": DEFAULT_CONFIG["reasoning_effort"], "workdir": str(cwd),
-                              "auth": "auto",
-                              "api_key_env": prov.api_key_env, "retry_budget_s": RETRY_BUDGET_S}
-    if prov.api_base:
-        config["api_base"] = prov.api_base
-    same = bool(route) or (settings.get("provider") or providers.RESPONSES) == name
-    config.update({k: v for k, v in settings.items() if k in USER_SETTINGS and (same or k not in PROVIDER_SETTINGS)})
-    config.update(route or {})
+                              "auth": "auto", "api_key_env": prov.api_key_env, "retry_budget_s": RETRY_BUDGET_S,
+                              "api_base": prov.api_base}
+    config.update({k: v for k, v in settings.items() if k in USER_SETTINGS})
     if interactive:
         config.update(max_turns=None, reasoning_summary="auto")   # no turn cap: the person can interrupt any time
         # Someone is watching: tell them what is happening unless they said no. Headless runs keep the runtime's off.
         config.setdefault("progress_updates", True)
-    config["gateway"] = gw
+    config["gateway"] = None
     config["connection_id"] = settings.get("active_connection") or "current"
     config["model_defaults"] = {k: (overrides or {}).get(k, config.get(k)) for k in
                                 ("reasoning_effort", "context_window", "max_output_tokens",
@@ -565,6 +444,7 @@ def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None
     config.update(overrides or {})
     config.setdefault("context_window", context_window(str(config["model"])) if config.get("model") else None)
     config["reasoning_effort"] = fit_effort(config.get("reasoning_effort"), model_efforts(config))
+    require_config(config)
     return config
 
 
@@ -783,7 +663,7 @@ TITLE_PROMPT = ("You name conversations. Given the start of one, reply with a ti
 
 
 def auto_titles() -> bool:
-    return load_settings().get("session_titles", "auto") != "off"
+    return False  # No extra model requests just to generate a title.
 
 
 def auto_title(d: Path) -> str | None:
@@ -978,15 +858,8 @@ def project_files(cwd: Path) -> list[Path]:
 
 
 def environment(cwd: Path) -> str:
-    system = platform.system()
-    os_name = f"macOS {platform.mac_ver()[0]}" if system == "Darwin" else f"{system} {platform.release()}"
-    shell = Path(os.environ.get("SHELL") or "sh").name
-    lines = [f"cwd: {cwd}", f"os: {os_name} ({platform.machine()})", f"shell: {shell} (commands run in bash -lc)",
-             f"date: {time.strftime('%Y-%m-%d')}"]
-    root = git_root(cwd)
-    if root:
-        lines.append(f"git repository: {root}")
-    return "\n".join(lines)
+    """Only the execution context needed by the coding agent."""
+    return f"cwd: {cwd}\nos: {platform.system()}\nshell: bash"
 
 
 def user_file() -> Path | None:
@@ -1068,10 +941,6 @@ def context_block(cwd: Path, max_chars: int = 40000, project: bool = True,
         rows = "\n".join(f"- {s['name']}: {s['description']} ({s['path']})" for s in listed)
         parts.append("<skills>\nInstructions the person keeps for particular kinds of task, one file each. Read a "
                      f"file when your task matches its description.\n{rows}\n</skills>")
-    from freehand import mcp
-    names = list(mcp.servers(load_settings())) if mcp_names is None else mcp_names
-    if names:
-        parts.append(mcp.note(names, own_command() + " mcp"))
     return "<context>\n" + "\n".join(parts) + "\n</context>\n\n"
 
 

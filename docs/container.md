@@ -1,88 +1,44 @@
-# Running Freehand in a container
+# Docker — FreeHand OpenAI-only
 
-Freehand has no sandbox: the model's commands run with your permissions (see the
-[security model](security.md)). When you work on a repository you do not trust, or want a task to
-run unattended, put the boundary around Freehand itself. A container that sees only your project and a home of its
-own is the simplest way.
+[English](../README.md) · [Русский](../README.ru.md)
 
-What this gives you: commands can change the project folder you mount and nothing else on your machine. They cannot
-read your home directory, SSH keys, cloud credentials or other repositories. What it does not: the container still
-reaches the network (it has to, to reach the model), so anything in the mounted folder can be sent out, and whatever
-the model writes into the folder is there when you open it on your machine (review it, including `.git/hooks` and
-`.git/config`, before running it outside).
+Use the Dockerfile and Compose files in **this fork**, not the upstream Microsoft installer or PyPI package.
 
-## The image
+## Build and start
 
-Save this as `Dockerfile` in an empty folder:
-
-```dockerfile
-FROM python:3.12-slim
-
-RUN apt-get update \
- && apt-get install -y --no-install-recommends git curl ca-certificates \
- && rm -rf /var/lib/apt/lists/*
-
-# Built from the source on GitHub; --build-arg FREEHAND_SPEC=<path or URL> picks another
-ARG FREEHAND_SPEC=git+https://github.com/microsoft/FreeHand
-RUN pip install --no-cache-dir "$FREEHAND_SPEC"
-
-# Freehand's own home (sign-in, sessions, settings) lives in a volume, not in your home directory.
-ENV FREEHAND_HOME=/freehand-home
-RUN mkdir -p /freehand-home /work && chmod 777 /freehand-home /work
-WORKDIR /work
-ENTRYPOINT ["freehand"]
-```
-
-Add what your projects need to build and test (`nodejs`, `build-essential`, ...) to the `apt-get install` line, so
-the model does not have to install it on every run.
+After merging the OpenAI-only changes, clone the default branch. Before merging, add `--branch openai-only` to the clone command.
 
 ```bash
-docker build -t freehand .
+git clone https://github.com/arhangelskij/FreeHand.git
+cd FreeHand
+mkdir -p workspace
+docker compose build --pull
+docker compose up -d
+docker compose logs freehand
 ```
 
-## Signing in
+Open the full token-bearing URL in the logs and choose ChatGPT. The Web UI is published on host `127.0.0.1:8765`; the OAuth callback on `127.0.0.1:1455`. Complete browser authorization yourself. The official OpenAI API-key option is also available in the Web UI.
 
-**With an API key** (the simplest): pass it from your environment.
+## Existing project
+
+Set `FREEHAND_WORKSPACE` to the absolute path of the existing project before starting Compose. On Linux, match non-root file ownership with `FREEHAND_UID=$(id -u)` and `FREEHAND_GID=$(id -g)` if necessary.
+
+For a conventional Git repository with a real `.git` directory, mount the metadata read-only:
 
 ```bash
-docker run --rm -it -v "$PWD":/work -v freehand-home:/freehand-home -e OPENAI_API_KEY freehand
+export FREEHAND_WORKSPACE="/absolute/path/to/project"
+docker compose -f compose.yaml -f compose.git-readonly.yaml build --pull
+docker compose -f compose.yaml -f compose.git-readonly.yaml up -d
 ```
 
-Use `-e ANTHROPIC_API_KEY` and `--provider anthropic` for Claude, or the variable your gateway uses.
+Python, Rust, Cargo, Git and native build tools are included. Project files are editable at `/work`. Authentication, history and caches live in a separate named volume, `freehand-home`.
 
-**With ChatGPT:** the sign-in returns to a port on 127.0.0.1, which the browser on your machine cannot reach inside a
-container. Sign in on your machine into a Freehand home kept only for the container, and mount that:
+Stop or restart with the same Compose files. Do not remove the volume unless you intend to delete its data.
 
-```bash
-FREEHAND_HOME=~/.freehand-container freehand login
-docker run --rm -it -v "$PWD":/work -v ~/.freehand-container:/freehand-home freehand
-```
+## Security boundary
 
-Keep that folder for the container only: do not point an ordinary `freehand` session on your machine at it, since
-the container can write to its settings (hooks among them).
+Non-root execution, a read-only container root, dropped capabilities, no privilege escalation, and localhost-only published ports are configured. Do not mount host home directories, credential sockets, Docker sockets, or unrelated filesystems.
 
-## Using it
+This is not a full sandbox: shell commands can access credentials within the container and make network requests. Do not confuse application-level OpenAI endpoint checks with an outbound firewall. Optional read-only Git protection applies only to the mounted root metadata directory.
 
-Everything after the image name goes to `freehand`:
-
-```bash
-docker run --rm -it -v "$PWD":/work -v freehand-home:/freehand-home -e OPENAI_API_KEY freehand          # a session
-docker run --rm -it -v "$PWD":/work -v freehand-home:/freehand-home -e OPENAI_API_KEY freehand -c       # continue it
-docker run --rm -v "$PWD":/work -v freehand-home:/freehand-home -e OPENAI_API_KEY freehand -p "fix the failing test"
-```
-
-The sessions, the folder's trust answer and `/undo` snapshots stay in the `freehand-home` volume between runs.
-
-- **File ownership (Linux).** The container runs as root, so files it creates in the project belong to root. Add
-  `--user "$(id -u):$(id -g)" -e HOME=/tmp` to run as you, and use it on every run with that volume: a volume first
-  used as root keeps its sessions root's, and a later run as you cannot write there (`docker volume rm
-  freehand-home` starts it again).
-- **The project looks empty inside (macOS).** Colima and some other runtimes share only your home directory with
-  their VM by default, so a project elsewhere (under `/tmp`, another disk) is mounted as an empty folder. Keep the
-  project under your home directory, or add the path to the runtime's mounts.
-- **Committing and pushing.** The container has no SSH keys or git credentials, so the model can commit but not
-  push. Push from your machine after reading what it did.
-- **Do not mount** your home directory, `~/.ssh`, `/var/run/docker.sock` or an SSH agent socket into the container:
-  each of them hands back what the container takes away.
-- **`freehand web`** in a container listens on the container's own 127.0.0.1, which your browser cannot reach; use
-  the terminal interface there.
+See the [main README](../README.md#network-and-privacy) for current security limitations.

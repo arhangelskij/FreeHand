@@ -52,6 +52,7 @@ except ImportError:
 
 try:                                   # imported as freehand.runtime.agent
     from . import auth as _auth
+    from . import openai_only as _policy
     from . import providers as _providers
     from . import compaction as _compaction
     from . import progress as _progress
@@ -60,6 +61,7 @@ try:                                   # imported as freehand.runtime.agent
 except ImportError:                    # run as a script (container mode): its own directory holds the siblings
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import auth as _auth  # noqa: E402
+    import openai_only as _policy  # noqa: E402
     import providers as _providers  # noqa: E402
     import compaction as _compaction  # noqa: E402
     import progress as _progress  # noqa: E402
@@ -216,7 +218,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "max_cost_usd": None,
     "pricing_per_token": None,
     "context_window": None,
-    "shell_environment_policy": None,
+    "shell_environment_policy": {"inherit": "core", "ignore_default_excludes": False},
     "send_reasoning": "auto",
     "request_extra": None,
     "accounts": None,
@@ -686,6 +688,8 @@ def plan_signs(cfg: dict[str, Any]) -> bool:
     the person's ChatGPT token. auth "chatgpt" asks for it outright."""
     if str(cfg.get("provider") or _providers.RESPONSES) != _providers.RESPONSES:
         return False
+    if str(cfg.get("api_base") or "https://api.openai.com/v1").rstrip("/") != "https://api.openai.com/v1" or cfg.get("gateway"):
+        return False
     mode = str(cfg.get("auth") or "auto")
     if mode != "auto":
         return mode == "chatgpt"
@@ -1090,6 +1094,7 @@ class Agent:
     # ---- model ------------------------------------------------------------------------------------------------------ #
     def credentials(self, force_refresh: bool = False) -> tuple[str | None, str]:
         """The secret for the next call and which credential it is: "chatgpt", "google", "api_key" or "none"."""
+        _policy.require_config(self.cfg)
         if self.provider.name == _providers.COPILOT:
             return None, "copilot"
         mode = str(self.cfg.get("auth") or "auto")

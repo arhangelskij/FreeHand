@@ -1,0 +1,12 @@
+# Optional: protect the root project's Git metadata against normal writes.
+# Requires a conventional repository with a real .git directory (not a linked worktree).
+services:
+  freehand:
+    volumes:
+      - type: bind
+        source: "${FREEHAND_WORKSPACE:-./workspace}/.git"
+        target: /work/.git
+        read_only: true
+        bind:
+          create_host_path: false
+          propagation: rprivate

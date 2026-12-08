@@ -1,5 +1,7 @@
 # Changelog
 
+> Entries below record historical upstream changes, not the current fork's supported features. For installation and the OpenAI-only changes, see [README.md](README.md).
+
 All notable changes to Freehand are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
