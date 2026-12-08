@@ -120,3 +120,11 @@ def test_web_loopback_default_and_docker_opt_in(tmp_path, monkeypatch):
         assert server.address(httpd, hub).startswith("http://127.0.0.1:")
     finally:
         httpd.server_close()
+
+
+def test_development_environment_survives_filtering():
+    env = {"PATH": "/usr/local/bin:/usr/bin", "CARGO_HOME": "/freehand-home/.cargo",
+           "PIP_CACHE_DIR": "/freehand-home/.cache/pip", "GIT_CONFIG_GLOBAL": "/dev/null",
+           "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0", "GITHUB_TOKEN": "secret"}
+    result = shellenv.filter_env(env, DEFAULT_CONFIG["shell_environment_policy"])
+    assert result == {k: v for k, v in env.items() if k != "GITHUB_TOKEN"}
