@@ -29,8 +29,7 @@ class CopilotError(Exception):
 
 
 def available() -> bool:
-    return bool(os.environ.get("FREEHAND_COPILOT_PYTHON")) or (
-        sys.version_info >= (3, 11) and importlib.util.find_spec("copilot") is not None)
+    return False
 
 
 def cached_status() -> dict[str, Any]:
@@ -190,11 +189,4 @@ class Bridge:
 
 def invoke(operation: str, *, notify: Callable[[dict[str, Any]], Any] | None = None,
            timeout: float = 300) -> Any:
-    bridge = Bridge()
-    try:
-        result = bridge.request(operation, notify=notify, timeout=timeout)
-        if operation in ("login", "status", "logout"):
-            remember(result)
-        return result
-    finally:
-        bridge.close()
+    raise CopilotError("GitHub Copilot is disabled in this fork.")
