@@ -19,34 +19,14 @@ from freehand.runtime import auth, providers
 
 PROMPT = Path(__file__).resolve().parent / "prompt.md"
 DIST = "freehand-ai"                 # the distribution name; the command and the package are called freehand
-SOURCE = "git+https://github.com/microsoft/FreeHand"     # where install.sh builds it from; not on PyPI yet
+SOURCE = "git+https://github.com/arhangelskij/FreeHand@openai-only"     # where install.sh builds it from; not on PyPI yet
 CHECK_MODEL = "gpt-6.1-sol"          # live checks use this model by default, not the benchmark model (gpt-6-astra)
 # `freehand login <service>` saves an API key under the variable the provider reads it from.
 KEY_SERVICES = {
     "openai": ("OpenAI", providers.RESPONSES, "OPENAI_API_KEY"),
-    "anthropic": ("Anthropic", providers.ANTHROPIC, "ANTHROPIC_API_KEY"),
-    "openrouter": ("OpenRouter", providers.CHAT, "OPENROUTER_API_KEY"),
-    "gemini": ("Google Gemini", providers.CHAT, "GEMINI_API_KEY"),
-    "deepseek": ("DeepSeek", providers.CHAT, "DEEPSEEK_API_KEY"),
-    "kimi": ("Moonshot Kimi", providers.CHAT, "MOONSHOT_API_KEY"),
-    "kimi-cn": ("Moonshot Kimi (CN)", providers.CHAT, "MOONSHOT_API_KEY"),
-    "qwen": ("Alibaba Qwen", providers.CHAT, "DASHSCOPE_API_KEY"),
-    "qwen-cn": ("Alibaba Qwen (CN)", providers.CHAT, "DASHSCOPE_API_KEY"),
-    "zai": ("Z.ai GLM", providers.CHAT, "ZAI_API_KEY"),
-    "zhipu": ("Zhipu GLM (CN)", providers.CHAT, "ZHIPU_API_KEY"),
-    "minimax": ("MiniMax", providers.CHAT, "MINIMAX_API_KEY"),
-    "minimax-cn": ("MiniMax (CN)", providers.CHAT, "MINIMAX_API_KEY"),
-    "xai": ("xAI", providers.CHAT, "XAI_API_KEY"),
-    "groq": ("Groq", providers.CHAT, "GROQ_API_KEY"),
-    "mistral": ("Mistral", providers.CHAT, "MISTRAL_API_KEY"),
-    "bedrock": ("Amazon Bedrock", providers.ANTHROPIC, "AWS_BEARER_TOKEN_BEDROCK"),
-    "bedrock-openai": ("Bedrock (OpenAI API)", providers.CHAT, "AWS_BEARER_TOKEN_BEDROCK"),
-    "azure": ("Azure OpenAI", providers.RESPONSES, "AZURE_OPENAI_API_KEY"),
-    "azure-claude": ("Azure Foundry Claude", providers.ANTHROPIC, "ANTHROPIC_FOUNDRY_API_KEY"),
 }
 # services that take the person's Google Cloud sign-in instead of a key: `login` only names the project
-GOOGLE_SERVICES = {"vertex": ("Google Vertex AI", providers.CHAT),
-                   "vertex-claude": ("Vertex AI Claude", providers.ANTHROPIC)}
+GOOGLE_SERVICES = {}
 UNTRUSTED_HEADLESS = ("This folder is not trusted, so its AGENTS.md and project skills are left out. To load them, "
                       "run `freehand` here once and trust the folder.")
 CHECK_TASK = ("This is a connectivity check of the Freehand harness. Call the bash tool with command "
@@ -809,6 +789,11 @@ def cmd_skills(args: argparse.Namespace) -> int:
 
 
 def cmd_mcp(args: argparse.Namespace) -> int:
+    print("MCP is disabled in this fork.", file=sys.stderr)
+    return 2
+
+
+def _legacy_cmd_mcp(args: argparse.Namespace) -> int:
     """The person's MCP servers: list, add, remove; and what the model runs from bash: tools, call."""
     import re
 
@@ -908,6 +893,11 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 
 
 def cmd_acp(args: argparse.Namespace) -> int:
+    print("ACP is disabled in this Web UI fork.", file=sys.stderr)
+    return 2
+
+
+def _legacy_cmd_acp(args: argparse.Namespace) -> int:
     from freehand import acp
     overrides = {k: v for k, v in (("model", args.session_model), ("reasoning_effort", args.session_effort),
                                   ("provider", args.provider), ("api_base", args.api_base),
@@ -1151,17 +1141,8 @@ def update_command(prefix: Path, package_file: Path) -> list[str] | None:
 
 
 def cmd_update(args: argparse.Namespace) -> int:
-    import freehand
-    cmd = update_command(Path(sys.prefix), Path(freehand.__file__))
-    if cmd is None:
-        print(f"Freehand {__version__} runs from a source checkout at {Path(freehand.__file__).resolve().parents[2]}; "
-              "update it with git pull.")
-        return 0
-    if not shutil.which(cmd[0]) and not Path(cmd[0]).is_absolute():
-        print(f"Freehand was installed with {cmd[0]}, which is not on PATH. Run: {' '.join(cmd)}", file=sys.stderr)
-        return 1
-    print(f"Freehand {__version__}: {' '.join(cmd)}")
-    return subprocess.call(cmd)
+    print("Automatic and remote updates are disabled. Rebuild from your local source checkout.")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1201,8 +1182,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command")
     p = sub.add_parser("login", help="Continue with ChatGPT (your ChatGPT plan), or save an API key: "
                                      "`login openai`, `login anthropic`, or sign in with `login copilot`")
-    p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", "copilot", *KEY_SERVICES,
-                                                                     *GOOGLE_SERVICES],
+    p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", *KEY_SERVICES],
                    help="chatgpt (the default) signs in through the browser; openai and anthropic ask for an API key; "
                         "vertex and vertex-claude use the Google Cloud sign-in")
     p.add_argument("--key-env", metavar="NAME", help="save a key under this variable's name instead, for a gateway "
@@ -1217,7 +1197,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-browser", action="store_true", help="print the sign-in link instead of opening a browser")
     p.set_defaults(func=cmd_login)
     p = sub.add_parser("logout", help="revoke and remove the ChatGPT sign-in, or remove a saved API key")
-    p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", "copilot", *KEY_SERVICES])
+    p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", *KEY_SERVICES])
     p.add_argument("--key-env", metavar="NAME", help="remove the key saved under this variable's name")
     p.set_defaults(func=cmd_logout)
     sub.add_parser("status", help="show the sign-in and which API keys are there").set_defaults(func=cmd_status)
