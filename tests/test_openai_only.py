@@ -1,7 +1,6 @@
 """Offline regression tests for the OpenAI-only fork."""
 import urllib.error
 import urllib.request
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
