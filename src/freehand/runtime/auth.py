@@ -59,7 +59,7 @@ def home() -> Path:
 
 
 def auth_base() -> str:
-    return (os.environ.get("FREEHAND_AUTH_BASE") or "https://auth.openai.com").rstrip("/")
+    return "https://auth.openai.com"
 
 
 def b64url(data: bytes) -> str:
@@ -88,18 +88,22 @@ def error_code(body: str) -> str | None:
 
 
 def post_form(url: str, fields: dict[str, str], timeout: float = 60) -> dict[str, Any]:
+    from .openai_only import require_url, opener
+    require_url(url, "auth.openai.com")
     req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode(), method="POST", headers={
         "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with opener().open(req, timeout=timeout) as resp:
         raw = resp.read()
     return json.loads(raw) if raw.strip() else {}
 
 
 def get_json(url: str, token: str | None = None, timeout: float = 60) -> Any:
+    from .openai_only import require_url, opener
+    require_url(url, "api.openai.com", "auth.openai.com")
     headers = {"Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as resp:
+    with opener().open(urllib.request.Request(url, headers=headers), timeout=timeout) as resp:
         return json.loads(resp.read())
 
 
@@ -452,47 +456,12 @@ def google_credentials_file() -> Path | None:
 
 
 def google_installed() -> bool:
-    """Whether Google's sign-in library is there to import (`freehand-ai[vertex]`), without importing it."""
-    try:
-        return importlib.util.find_spec("google.auth") is not None
-    except (ImportError, ValueError):       # no "google" package at all, or one without a spec
-        return False
+    return False
 
 
 def google_problem() -> str | None:
-    """Why there is no Google sign-in to use, in words for the person; None when there seems to be one. Reads files
-    only: whether the sign-in still works is learned when a token is asked for."""
-    if not google_installed():
-        return GOOGLE_INSTALL
-    if os.environ.get("GOOGLE_APPLICATION_CREDENTIALS") and not google_credentials_file().is_file():
-        return f"GOOGLE_APPLICATION_CREDENTIALS names {google_credentials_file()}, which does not exist."
-    return None if google_credentials_file() else GOOGLE_LOGIN
+    return "Google Cloud sign-in is disabled in this fork."
 
 
 def google_token(force_refresh: bool = False) -> str:
-    """An access token from the Google sign-in, refreshed when it is about to expire (they last an hour) or when
-    *force_refresh* (the service refused the last one). NeedLogin when there is none to use; AuthError when Google
-    could not be reached, which is worth retrying."""
-    try:
-        import google.auth
-        import google.auth.exceptions
-        import google.auth.transport.requests
-    except ImportError:
-        raise NeedLogin(GOOGLE_INSTALL) from None
-    with _google_lock:
-        try:
-            creds = _google.get("credentials")
-            if creds is None:
-                creds, _ = google.auth.default(scopes=list(GOOGLE_SCOPES))
-                _google["credentials"] = creds
-            if force_refresh or not creds.valid or not creds.token:
-                creds.refresh(google.auth.transport.requests.Request())
-        except google.auth.exceptions.DefaultCredentialsError:
-            raise NeedLogin(GOOGLE_LOGIN) from None
-        except google.auth.exceptions.RefreshError as exc:
-            _google.clear()                 # a revoked or expired sign-in: read it again once the person renews it
-            raise NeedLogin(f"The Google sign-in could not be refreshed ({exc}). Run "
-                            "`gcloud auth application-default login`.") from None
-        except google.auth.exceptions.TransportError as exc:
-            raise AuthError(f"Google's sign-in service could not be reached: {exc}") from None
-        return str(creds.token)
+    raise AuthError("Google Cloud sign-in is disabled in this fork.")
