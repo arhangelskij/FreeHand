@@ -29,7 +29,7 @@ PROMPT = Path(__file__).resolve().parent / "prompt.md"
 DEFAULT_MODEL = "gpt-6.1-sol"
 DEFAULT_MODELS = {providers.RESPONSES: DEFAULT_MODEL, providers.ANTHROPIC: "claude-opus-5-5", providers.CHAT: None,
                   providers.COPILOT: "auto"}
-DEFAULT_CATALOG_URL = "https://models.dev/api.json"
+DEFAULT_CATALOG_URL = None
 TRASHED_AT = ".trashed-at"
 # Appended to the system prompt in web and desktop sessions only, the interfaces that render Markdown images; the
 # terminal interface and headless runs keep prompt.md as the paper gives it.
@@ -458,51 +458,8 @@ def refresh_models(token: str, api_base: str, provider: str = providers.RESPONSE
 
 
 def sync_catalog(url: str | None = None, timeout: float = 15.0) -> int:
-    """Sync model context windows and per-token pricing from an external JSON catalog (default: models.dev/api.json)
-    into models.json, including output limits and capabilities. Returns the number of updated model entries;
-    returns 0 if catalog sync is disabled."""
-    settings = load_settings()
-    target = url if url is not None else settings.get("model_catalog_url", DEFAULT_CATALOG_URL)
-    if not target:
-        return 0
-    raw = auth.get_json(str(target), timeout=timeout)
-    if not isinstance(raw, dict):
-        return 0
-    updates: dict[str, dict[str, Any]] = modelmetadata.build(raw)
-    efforts = modelmetadata.build_efforts(raw)
-    for prov in raw.values():
-        models = prov.get("models") if isinstance(prov, dict) else None
-        if not isinstance(models, dict):
-            continue
-        for slug, info in models.items():
-            if not isinstance(info, dict):
-                continue
-            entry: dict[str, Any] = {}
-            if info.get("name"):
-                entry["display_name"] = str(info["name"])
-            cost = info.get("cost") if isinstance(info.get("cost"), dict) else None
-            if cost and isinstance(cost.get("input"), (int, float)) and isinstance(cost.get("output"), (int, float)):
-                inp = float(cost["input"]) / 1e6
-                out = float(cost["output"]) / 1e6
-                cr = float(cost.get("cache_read") if isinstance(cost.get("cache_read"), (int, float)) else 0.0) / 1e6
-                cw_raw = cost.get("cache_write")
-                cw = float(cw_raw) / 1e6 if isinstance(cw_raw, (int, float)) else inp
-                entry["pricing"] = {"input": inp, "cached_input": cr, "cache_write": cw, "output": out}
-            if entry:
-                for key in dict.fromkeys((str(slug), str(slug).rsplit("/", 1)[-1])):
-                    updates.setdefault(key, {}).update(entry)
-    if not updates:
-        return 0
-    with _settings_lock():
-        cache = models_cache()
-        known = cache.get("models") if isinstance(cache.get("models"), dict) else {}
-        for slug, entry in updates.items():
-            prev = known.get(slug) if isinstance(known.get(slug), dict) else {}
-            known[slug] = {**prev, **entry}
-        _atomic_write_json(auth.home() / "models.json", {"fetched": time.time(), "catalog_synced": time.time(),
-                                                          "models": known,
-                                                          "efforts": efforts or cache.get("efforts") or {}})
-    return len(updates)
+    """External catalog downloads are disabled in the OpenAI-only fork."""
+    return 0
 
 
 def models_stale() -> bool:
