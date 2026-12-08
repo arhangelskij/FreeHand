@@ -399,7 +399,7 @@ async function launchWithRecovery() {
         await replayRecovery();
         createWindow(address + (readState().session || ""));
         keepServer(serviceBin);
-        if (!DEVELOPMENT && !SMOKE) setTimeout(() => checkUpdates(), 15000);
+        // Automatic update checks are disabled in the OpenAI-only fork.
         return;
       } catch (failure) { error = failure.message; }
     } else error = "The bundled CLI is missing. Reinstall Freehand, or choose an existing CLI for development.";
