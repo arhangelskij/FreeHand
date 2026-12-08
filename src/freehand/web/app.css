@@ -596,6 +596,17 @@ code.math.display.m-src { display: block; text-align: left; padding: 8px 12px; b
 #composer .bar .chip:hover { background: var(--hover); color: var(--ink); }
 #composer .bar #model { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); max-width: 60%; }
 #composer .bar #model .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.context-meter { display: inline-flex; align-items: center; gap: 5px; flex: none; align-self: center;
+  color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; cursor: help; white-space: nowrap; }
+.context-ring { display: inline-block; width: 15px; height: 15px; border-radius: 50%; flex: none;
+  background: conic-gradient(var(--muted) var(--context-fill, 0%), var(--hair) 0);
+  position: relative; }
+.context-ring::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--raised); }
+.context-meter[data-level="high"] .context-ring { background: conic-gradient(var(--amber) var(--context-fill), var(--hair) 0); }
+.session-usage { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 14px; padding-top: 6px;
+  color: var(--muted); font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.session-usage span { white-space: nowrap; }
+.context-meter[hidden], .session-usage[hidden] { display: none; }
 .model-logo { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; flex: none;
               background: var(--logo) center / contain no-repeat; }
 .model-logo.mono { background: currentColor; -webkit-mask: var(--logo) center / contain no-repeat;
