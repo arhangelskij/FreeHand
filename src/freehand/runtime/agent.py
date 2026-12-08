@@ -1077,6 +1077,22 @@ class Agent:
         if not meta:
             return False
         self.meta.update(meta)
+        # Older sessions have the per-call numbers in their journal, not their metadata.
+        if "last_call_usage" not in meta and meta.get("model_calls"):
+            last = None
+            try:
+                with (self.log_dir / "journal.jsonl").open(encoding="utf-8") as journal:
+                    for line in journal:
+                        try:
+                            row = json.loads(line)
+                        except ValueError:
+                            continue
+                        if isinstance(row, dict) and row.get("kind") == "model_call":
+                            last = {key: row.get(key) for key in ("input_tokens", "output_tokens",
+                                                                  "cached_tokens", "reasoning_tokens")}
+            except OSError:
+                pass
+            self.meta["last_call_usage"] = last
         self.edited_pending = bool(self.meta.get("transcript_edit_pending"))
         p = self.h / "transcript.json"
         if p.exists():
@@ -1382,6 +1398,8 @@ class Agent:
         m["reasoning_tokens"] += reasoning
         m["cost_usd"] = round(m["cost_usd"] + cost, 6)
         m["last_context_tokens"] = inp
+        m["last_call_usage"] = {"input_tokens": inp, "output_tokens": out,
+                                "cached_tokens": cached, "reasoning_tokens": reasoning}
         self.context_est = None
         m["model_latency_s"] = round(m["model_latency_s"] + float(resp.get("_latency_s") or 0), 1)
         self.journal("model_call", request=self._req, model=resp.get("model"), request_model=priced,
@@ -1390,6 +1408,8 @@ class Agent:
                      cache_write_tokens=written,
                      output_tokens=out, reasoning_tokens=reasoning, cost_usd=round(cost, 6) if has_cost else None,
                      latency_s=round(float(resp.get("_latency_s") or 0), 1), incomplete=resp.get("incomplete_details"))
+        if not self._compacting:
+            self.observe("usage")
 
     def compaction_event(self, kind: str, **fields: Any) -> None:
         self.journal(kind, **fields)
@@ -1441,6 +1461,7 @@ class Agent:
                 resp = self.call_model()
                 self.account(resp)
                 self.meta["last_context_tokens"], self.context_est = last_context, context_est
+                self.observe("usage")
                 _, calls, reply = self.provider.digest(resp, False)
                 if (resp.get("status") != "completed" or calls or not reply.strip()
                         or resp.get("refusal") or resp.get("stop_reason") == "refusal"
