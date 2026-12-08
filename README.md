@@ -1,13 +1,36 @@
 # FreeHand — OpenAI-only
 
-A focused fork of [Microsoft FreeHand](https://github.com/microsoft/FreeHand), for local browser-based coding with **Sign in with ChatGPT** and the official OpenAI Responses API. No Microsoft account is needed. The OpenAI API-key option is retained for explicit use.
+**English** · [Русский](README.ru.md)
+
+**An OpenAI-only coding agent harness for local Docker-based development, with ChatGPT OAuth, the official OpenAI Responses API, a browser UI, and built-in Python and Rust toolchains.**
+
+This independent, MIT-licensed fork of [Microsoft FreeHand](https://github.com/microsoft/FreeHand) is designed exclusively for OpenAI. It does not require a Microsoft, GitHub Copilot, Google, or Anthropic account. OpenAI API-key authentication is retained as an explicit alternative to ChatGPT sign-in. It is not the official Codex CLI.
+
+## What was removed or disabled
+
+| Component | Change |
+| --- | --- |
+| Google favicon service | Removed requests to `www.google.com/s2/favicons`; link icons now use local assets. Removed Google image hosts from the Web UI CSP. |
+| GitHub Copilot | Disabled sign-in, SDK execution and model selection; removed `microsoft-copilot-sdk` from dependencies. |
+| Google Gemini and Vertex AI | Disabled provider presets, Google Cloud authentication and model routing; removed `google-auth` dependency. |
+| Anthropic and Claude | Disabled Anthropic Messages provider; removed `anthropic` SDK dependency. |
+| Other model services | Disabled OpenRouter, DeepSeek, Kimi/Moonshot (including CN), Qwen (including CN), Z.ai/GLM, Zhipu, MiniMax (including CN), xAI, Groq, Mistral, Amazon Bedrock and Azure OpenAI/Foundry. |
+| Custom endpoints and gateways | Disabled OpenAI-compatible Chat Completions, local/custom providers, API gateways and account routing. Only the official OpenAI Responses provider is registered. |
+| MCP and ACP | Disabled MCP server discovery/execution and ACP entry point. |
+| models.dev | Disabled external catalog downloads, including explicit catalog sync. Bundled static metadata may remain. |
+| Remote updates | Disabled CLI remote upgrades, Electron automatic update checks and manual update requests. |
+| Extra model calls | Disabled automatic model-generated conversation titles. |
+| Desktop distribution | Electron and its dependencies are excluded from the Docker image; upstream desktop release workflow removed. |
+| Upstream automation | Removed scheduled multi-provider live checks, PyPI publication, desktop releases and PR reminder bot; replaced upstream CI with focused checks for `main`, `openai-only` and pull requests into `main`. |
+
+Disabled compatibility code, legacy tests, and upstream license notices may still exist in the source tree. No claim is made that every reference to a third-party service has been physically deleted.
 
 ## Run locally with Docker
 
-Install Docker Engine or Docker Desktop with Compose. Clone this branch:
+Install Docker Engine or Docker Desktop with Compose. After the OpenAI-only changes are merged, install from the default `main` branch. While reviewing the pull request, use `git clone --branch openai-only https://github.com/arhangelskij/FreeHand.git` instead.
 
 ```bash
-git clone --branch openai-only https://github.com/arhangelskij/FreeHand.git
+git clone https://github.com/arhangelskij/FreeHand.git
 cd FreeHand
 mkdir -p workspace
 docker compose build --pull
@@ -32,7 +55,7 @@ Git can read local history, status and diffs. The default writable project mount
 ```bash
 export FREEHAND_WORKSPACE=/absolute/path/to/project
 docker compose -f compose.yaml -f compose.git-readonly.yaml up --build -d
-````
+```
 
 This mode is not compatible with linked worktrees or Git operations that require metadata writes (commit, checkout, staging, etc.). It protects the mounted root .git directory, not arbitrary nested repositories or the source files. No credentials from the host are forwarded; credentials embedded in the project itself remain visible.
 
@@ -56,6 +79,6 @@ python -m pip install -e '.[dev]'
 python -m pytest -q tests/test_openai_only.py
 ```
 
-The upstream repository's legacy tests and documents for removed providers are retained for reference and are not the compatibility contract of this branch. The OpenAI-only regression tests are the focused test target. A fresh FreeHand home is recommended; previously saved unsupported connections are not silently migrated. The dependency lock was pruned to the remaining Python dependencies; regenerate it with `uv lock` if required.
+CI runs on pushes to `main` and `openai-only`, on pull requests targeting `main`, and on manual dispatch. It checks Python and Web UI syntax, focused regression tests, Docker builds and the restricted Rust/Python/Git development environment. The upstream repository's legacy tests and documents for removed providers are retained for reference and are not the compatibility contract of this fork. The OpenAI-only regression tests are the focused test target. A fresh FreeHand home is recommended; previously saved unsupported connections are not silently migrated. The dependency lock was pruned to the remaining Python dependencies; regenerate it with `uv lock` if required.
 
 The original FreeHand source is MIT licensed; see LICENSE and THIRD_PARTY_NOTICES.md. This fork is not the official Codex CLI. Available models and quota are determined by the signed-in OpenAI account.
