@@ -533,7 +533,7 @@ class Hub:
         """The settings that pick *service* out of the others on its provider. The sign-in and an OpenAI key share
         one provider, and auth says which of the two signs (without it the sign-in always would)."""
         if service == "chatgpt":
-            return {"auth": "auto"}
+            return {"auth": "chatgpt"}
         if service == "openai":
             return {"auth": "api_key"}
         try:
