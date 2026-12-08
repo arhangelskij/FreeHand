@@ -13,7 +13,6 @@ from __future__ import annotations
 import base64
 import contextlib
 import hashlib
-import importlib.util
 import json
 import os
 import secrets
@@ -26,6 +25,11 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Iterator
+
+try:
+    from . import openai_only as _policy
+except ImportError:
+    import openai_only as _policy
 
 try:
     import fcntl
@@ -88,22 +92,20 @@ def error_code(body: str) -> str | None:
 
 
 def post_form(url: str, fields: dict[str, str], timeout: float = 60) -> dict[str, Any]:
-    from .openai_only import require_url, opener
-    require_url(url, "auth.openai.com")
+    _policy.require_url(url, "auth.openai.com")
     req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode(), method="POST", headers={
         "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
-    with opener().open(req, timeout=timeout) as resp:
+    with _policy.opener().open(req, timeout=timeout) as resp:
         raw = resp.read()
     return json.loads(raw) if raw.strip() else {}
 
 
 def get_json(url: str, token: str | None = None, timeout: float = 60) -> Any:
-    from .openai_only import require_url, opener
-    require_url(url, "api.openai.com", "auth.openai.com")
+    _policy.require_url(url, "api.openai.com", "auth.openai.com")
     headers = {"Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    with opener().open(urllib.request.Request(url, headers=headers), timeout=timeout) as resp:
+    with _policy.opener().open(urllib.request.Request(url, headers=headers), timeout=timeout) as resp:
         return json.loads(resp.read())
 
 
@@ -273,6 +275,9 @@ class _Callback:
                 self.wfile.write(body)
 
             def do_GET(self) -> None:
+                if self.headers.get("Host") != f"127.0.0.1:{cb.port}":
+                    self._page(400, "Invalid callback host.")
+                    return
                 url = urllib.parse.urlsplit(self.path)
                 if url.path != CALLBACK_PATH:
                     self._page(404, "Not found.")
@@ -291,12 +296,13 @@ class _Callback:
                 cb.result = q
                 cb.done.set()
 
+        bind = "0.0.0.0" if os.environ.get("FREEHAND_DOCKER_BIND") == "1" else "127.0.0.1"
         try:
-            self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            self.server = ThreadingHTTPServer((bind, port), Handler)
         except OSError:
-            if port == 0:
-                raise
-            self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)   # only the port may vary
+            if port == 0 or bind != "127.0.0.1":
+                raise  # Docker publishes a fixed callback port; a random port would be unreachable.
+            self.server = ThreadingHTTPServer((bind, 0), Handler)   # only the port may vary
         self.server.daemon_threads = True
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
