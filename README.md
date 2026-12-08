@@ -10,7 +10,8 @@ Install Docker Engine or Docker Desktop with Compose. Clone this branch:
 git clone --branch openai-only https://github.com/arhangelskij/FreeHand.git
 cd FreeHand
 mkdir -p workspace
-docker compose up --build -d
+docker compose build --pull
+docker compose up -d
 docker compose logs freehand
 ```
 
@@ -32,6 +33,8 @@ Stop: `docker compose down`. Restart: `docker compose up -d`. Do not add `-v` un
 - **Not a complete sandbox:** Bash and the integrated terminal can still access files and credentials inside the container and make arbitrary network connections. The OpenAI endpoint policy limits application requests, not shell-level egress. Never mount your home directory, SSH credentials or Docker socket. For hostile projects, use a VM or a separately isolated execution worker. The HTML preview service on a dynamic port is not exposed by the default Docker setup.
 
 ## Development
+
+The Docker image and smoke tests use CPython 3.15.2. Keep the explicit patch version in Dockerfile and the CI workflow in sync when upgrading security releases.
 
 ```bash
 python -m pip install -e '.[dev]'
