@@ -1,10 +1,19 @@
+<p align="center"><img src="docs/assets/openai-only-header.svg" alt="FreeHand — OpenAI-only" width="1000"></p>
+
+<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a></p>
+
+<p align="center"><a href="https://github.com/arhangelskij/FreeHand/actions/workflows/ci.yml">CI / Tests</a> · <a href="Dockerfile">Dockerfile</a> · <a href="LICENSE">MIT</a> · <a href="https://github.com/microsoft/FreeHand">Upstream</a></p>
+
 # FreeHand — OpenAI-only
 
-**English** · [Русский](README.ru.md)
+> **One provider. Local workspace. Your ChatGPT account.**
 
 **An OpenAI-only coding agent harness for local Docker-based development, with ChatGPT OAuth, the official OpenAI Responses API, a browser UI, and built-in Python and Rust toolchains.**
 
 This independent, MIT-licensed fork of [Microsoft FreeHand](https://github.com/microsoft/FreeHand) is designed exclusively for OpenAI. It does not require a Microsoft, GitHub Copilot, Google, or Anthropic account. OpenAI API-key authentication is retained as an explicit alternative to ChatGPT sign-in. It is not the official Codex CLI.
+
+
+[Quick start](#run-locally-with-docker) · [What changed](#what-was-removed-or-disabled) · [Workspace](#development-workspace) · [Security](#network-and-privacy) · [Tests](#development)
 
 ## What was removed or disabled
 
