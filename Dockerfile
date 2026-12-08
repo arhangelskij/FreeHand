@@ -21,9 +21,16 @@ RUN apt-get update \
  && git config --system credential.helper ""
 
 WORKDIR /build
+COPY uv.lock /tmp/freehand-uv.lock
+# Pin runtime dependency versions from the checked-in lock before copying application code.
+RUN python -c 'import tomllib; from pathlib import Path; data = tomllib.loads(Path("/tmp/freehand-uv.lock").read_text()); Path("/tmp/freehand-constraints.txt").write_text("".join(p["name"] + "==" + p["version"] + "\n" for p in data["package"] if "version" in p))' \
+ && python -m pip install --no-cache-dir -c /tmp/freehand-constraints.txt prompt_toolkit rich \
+ && rm /tmp/freehand-uv.lock /tmp/freehand-constraints.txt
+
 COPY pyproject.toml README.md LICENSE THIRD_PARTY_NOTICES.md ./
 COPY src/ src/
-RUN python -m pip install --no-cache-dir . \
+RUN python -m pip install --no-cache-dir --no-deps . \
+ && python -m pip check \
  && rm -rf /build
 
 ENV HOME=/freehand-home \

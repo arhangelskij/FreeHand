@@ -319,7 +319,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     for name, where in found:
         print(f"API key {name}: {where}")
     if not found:
-        print("No API keys (`freehand login openai`, `freehand login anthropic`, or the environment).")
+        print("No API keys (`freehand login openai` or the environment).")
     from freehand.runtime import copilot
     copilot_ready = copilot.ready()
     if copilot_ready:
@@ -345,43 +345,21 @@ def cmd_models(args: argparse.Namespace) -> int:
         else:
             print("Catalog sync is disabled (`model_catalog_url` is empty/null) or returned no entries.")
         return 0
-    settings, gw = session.load_settings(), None if args.provider else session.gateway()
-    name = args.provider or settings.get("provider") or providers.RESPONSES
-    if name == providers.COPILOT:
-        from freehand.runtime import copilot
-        try:
-            result = copilot.invoke("models")
-            copilot.remember(result["status"])
-        except copilot.CopilotError as exc:
-            print(f"Could not list Copilot models: {exc}", file=sys.stderr)
-            return 1
-        for model in result["models"]:
-            print(model["slug"])
-        return 0
-    prov = providers.get(name)
-    mine = (settings.get("provider") or providers.RESPONSES) == name     # api_base and the key variable are its own
-    base = str((gw or {}).get("api_base") or (mine and settings.get("api_base")) or prov.api_base)
-    env = str((gw or {}).get("api_key_env") or (mine and settings.get("api_key_env")) or prov.api_key_env)
-    if not base:
-        print('This provider has no address of its own: set "api_base" in config.json.', file=sys.stderr)
+    cfg = session.new_config(Path.cwd(), interactive=False,
+                             overrides={"provider": args.provider} if args.provider else None)
+    problem = session.credentials_problem(cfg)
+    if problem:
+        print(problem, file=sys.stderr)
         return 1
     try:
-        if name == providers.RESPONSES and not gw and auth.Store().has_login():
-            # Not shortened: the server rotates the refresh token before it answers, so a refresh cut off at 5 s
-            # leaves a retired token behind and the next refresh signs the person out.
+        base = cfg["api_base"]
+        if runtime.plan_signs(cfg):
             token = auth.Store().access_token()
-            models = auth.list_models(token, base)
-            session.refresh_models(token, base, timeout=5)
         else:
-            key = providers.api_key(env)
-            if not key and base.rstrip("/") == prov.api_base.rstrip("/"):
-                print(session.credentials_problem({"provider": name}) or f"Set {env}.", file=sys.stderr)
-                return 1
-            if name == providers.ANTHROPIC:
-                models = [{"slug": m["slug"], "name": m.get("display_name") or m["slug"]}
-                          for m in session.refresh_models(key, base, name, timeout=5)]
-            else:
-                models = auth.list_models(key, base)
+            token = providers.api_key(cfg.get("api_key_env") or "OPENAI_API_KEY")
+        models = [{"slug": m["slug"], "name": m.get("display_name") or m["slug"]}
+                  for m in session.refresh_models(token, base, timeout=5)
+                  if m.get("slug") and m.get("visibility", "list") == "list"]
     except Exception as exc:  # noqa: BLE001  (a sign-in problem, the network, a service without a model list)
         _, message = connections.discovery_error(exc)
         print(message, file=sys.stderr)
@@ -427,13 +405,17 @@ def cmd_check(args: argparse.Namespace) -> int:
         ("api_key_env", getattr(args, "api_key_env", None) or preset.get("api_key_env")),
         ("model", model_arg or preset.get("model")),
     ) if v}
+    if service == "openai":
+        overrides["auth"] = "api_key"
     cfg = sess.new_config(Path.cwd(), interactive=False, overrides=overrides)
+    problem = sess.credentials_problem(cfg)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
     prov_name = str(cfg.get("provider") or providers.RESPONSES)
     store = auth.Store()
     acct = store.active()
-    use_chatgpt = (prov_name == providers.RESPONSES
-                   and str(cfg.get("api_base") or "").rstrip("/") == runtime.DEFAULT_CONFIG["api_base"].rstrip("/")
-                   and bool(acct and acct.get("refresh_token")) and not overrides.get("api_key_env"))
+    use_chatgpt = runtime.plan_signs(cfg)
     if use_chatgpt:
         assert acct is not None
         print(f"Freehand {__version__} check: Sign in with ChatGPT as {acct.get('email') or acct['subject']}")
@@ -1149,7 +1131,7 @@ def cmd_update(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     raw = sys.argv[1:] if argv is None else list(argv)
     if sys.platform == "win32" and not any(a in ("-h", "--help", "--version") for a in raw):
         print(
@@ -1278,7 +1260,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("update", help="upgrade Freehand with the tool that installed it (uv, pipx or pip)").set_defaults(
         func=cmd_update)
     p = sub.add_parser("check", help="live check of a provider or sign-in with a tiny agent run")
-    p.add_argument("service", nargs="?", choices=[*KEY_SERVICES], help="service preset (e.g. gemini, deepseek)")
+    p.add_argument("service", nargs="?", choices=[*KEY_SERVICES], help="use an OpenAI API key explicitly")
     p.add_argument("--provider", default=argparse.SUPPRESS, choices=list(providers.PROVIDERS))
     p.add_argument("--api-base", default=argparse.SUPPRESS, help="API base URL")
     p.add_argument("--api-key-env", default=argparse.SUPPRESS, help="environment variable holding the API key")
@@ -1319,6 +1301,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.task is not None:
         return run_print(args.task, cwd, overrides, args.json, cont=args.cont, resume=args.resume)
     return run_interactive(cwd, args, overrides)
+
+def main(argv: list[str] | None = None) -> int:
+    from freehand.runtime.openai_only import PolicyError
+    try:
+        return _main(argv)
+    except PolicyError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
 
 if __name__ == "__main__":
     sys.exit(main())

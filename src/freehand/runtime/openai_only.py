@@ -12,15 +12,19 @@ PROVIDER = "openai-responses"
 DISABLED = "This fork supports only the official OpenAI Responses API and ChatGPT sign-in."
 
 
+class PolicyError(ValueError):
+    """Invalid configuration for this fork."""
+
+
 def require_config(cfg: dict[str, Any]) -> None:
     if (cfg.get("provider") or PROVIDER) != PROVIDER:
-        raise ValueError(DISABLED)
+        raise PolicyError(DISABLED)
     if str(cfg.get("api_base") or API_BASE).rstrip("/") != API_BASE:
-        raise ValueError(DISABLED)
+        raise PolicyError(DISABLED)
     if (cfg.get("auth") or "auto") not in ("auto", "chatgpt", "api_key"):
-        raise ValueError(DISABLED)
+        raise PolicyError(DISABLED)
     if cfg.get("gateway") or cfg.get("accounts"):
-        raise ValueError(DISABLED)
+        raise PolicyError(DISABLED)
 
 
 def require_url(url: str, *hosts: str) -> None:

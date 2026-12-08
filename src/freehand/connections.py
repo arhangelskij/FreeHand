@@ -90,29 +90,20 @@ def switch_provider(settings: dict, name: str, extra: dict) -> tuple[dict, list[
 
 
 def credential(config: dict) -> dict:
-    prov = providers.get(config.get("provider") or providers.RESPONSES)
-    if prov.name == providers.COPILOT:
-        from freehand.runtime import copilot
-        return {"source": "sign-in" if copilot.ready() else "", "variable": "COPILOT_GITHUB_TOKEN",
-                "ready": copilot.ready(), "saved": False}
-    mode = config.get("auth") or "auto"
-    if mode == "google":                                    # Vertex AI: the Google Cloud sign-in, never a saved key
-        ready = auth.google_problem() is None
-        return {"source": "sign-in" if ready else "", "variable": "", "ready": ready, "saved": False}
-    env = (config.get("gateway") or {}).get("api_key_env") or config.get("api_key_env") or prov.api_key_env
-    source = ""
-    if mode == "none":
-        source = "none"
+    from freehand.runtime.agent import plan_signs
+    from freehand.runtime.openai_only import require_config
+    env = str(config.get("api_key_env") or "OPENAI_API_KEY")
+    try:
+        require_config(config)
+    except ValueError:
+        return {"source": "", "variable": env, "ready": False, "saved": False}
+    store = auth.Store()
+    saved = bool(store.api_keys().get(env))
+    if plan_signs(config):
+        source = "sign-in" if store.has_login() else ""
     else:
-        from freehand.runtime.agent import plan_signs
-        if plan_signs(config):
-            source = "sign-in" if auth.Store().has_login() else ""
-        elif os.environ.get(env):
-            source = "environment"
-        elif auth.Store().api_keys().get(env):
-            source = "saved"
-    return {"source": source, "variable": env, "ready": bool(source),
-            "saved": bool(auth.Store().api_keys().get(env))}
+        source = "environment" if os.environ.get(env) else "saved" if saved else ""
+    return {"source": source, "variable": env, "ready": bool(source), "saved": saved}
 
 
 def service_preset(name: str, spec: dict) -> dict:

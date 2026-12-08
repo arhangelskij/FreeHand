@@ -38,6 +38,7 @@ from freehand import __version__, connections, export, mcp, modelicons, session,
 from freehand.control import IMAGES_MAX, ControlError, Controller, history
 from freehand.html_preview import HTML_FILES, HTMLPreviews
 from freehand.runtime import auth, providers
+from freehand.runtime.openai_only import PolicyError
 from freehand.runtime.agent import plan_signs
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -443,13 +444,7 @@ class Hub:
 
     def ready(self, settings: dict[str, Any]) -> bool:
         """Whether a new session would have something to sign its requests with."""
-        cfg = {k: settings.get(k) for k in ("provider", "api_base", "api_key_env", "auth")}
-        if settings.get("gateway"):
-            return True
-        if settings.get("active_connection"):
-            from freehand import connections
-            return connections.credential(settings)["ready"]
-        return session.credentials_problem({k: v for k, v in cfg.items() if v is not None}) is None
+        return session.credentials_problem(settings) is None
 
     def credentials(self) -> list[dict[str, Any]]:
         """Every credential Freehand could use; never the credentials themselves."""
@@ -786,7 +781,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"error": str(exc), "code": exc.code}, exc.status)
         except ApiError as exc:
             self.json(exc.payload, exc.status)
-        except (ControlError, session.SettingsError) as exc:
+        except (ControlError, session.SettingsError, PolicyError) as exc:
             self.json({"error": str(exc), "code": "refused", "detail": getattr(exc, "detail", "")}, 409)
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -1011,7 +1006,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(exc.payload, exc.status)
         except workbench.WorkbenchError as exc:
             self.json({"error": str(exc), "code": exc.code}, exc.status)
-        except (ControlError, session.SettingsError) as exc:
+        except (ControlError, session.SettingsError, PolicyError) as exc:
             self.json({"error": str(exc), "code": "refused", "detail": getattr(exc, "detail", "")}, 409)
         except Exception as exc:  # noqa: BLE001
             self.json(unexpected(exc), 500)

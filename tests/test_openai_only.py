@@ -128,3 +128,65 @@ def test_development_environment_survives_filtering():
            "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0", "GITHUB_TOKEN": "secret"}
     result = shellenv.filter_env(env, DEFAULT_CONFIG["shell_environment_policy"])
     assert result == {k: v for k, v in env.items() if k != "GITHUB_TOKEN"}
+
+
+
+def test_key_only_default_and_explicit_key_override(tmp_path, monkeypatch):
+    monkeypatch.setattr(session, "load_settings", lambda: {})
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    cfg = session.new_config(tmp_path, interactive=False)
+    assert cfg["auth"] == "auto"
+    assert session.credentials_problem(cfg) is None
+    assert server.Hub(tmp_path).ready({})
+    monkeypatch.setattr(session, "load_settings", lambda: {"auth": "chatgpt"})
+    cfg = session.new_config(tmp_path, interactive=False, overrides={"api_key_env": "OPENAI_API_KEY"})
+    assert cfg["auth"] == "api_key"
+    assert not plan_signs(cfg)
+
+
+def test_explicit_chatgpt_does_not_fall_back_to_key(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr(auth.Store, "has_login", lambda self: False)
+    cfg = {"auth": "chatgpt"}
+    assert session.credentials_problem(cfg)
+    assert not connections.credential(cfg)["ready"]
+
+
+def test_gateway_is_not_ready(tmp_path):
+    cfg = {"gateway": {"api_base": "https://example.com/v1"}}
+    assert not server.Hub(tmp_path).ready(cfg)
+    assert not connections.credential(cfg)["ready"]
+
+
+def test_cli_models_respects_explicit_api_key(monkeypatch):
+    from freehand import cli
+    from argparse import Namespace
+
+    monkeypatch.setattr(session, "load_settings", lambda: {"auth": "api_key"})
+    monkeypatch.setattr(auth.Store, "has_login", lambda self: True)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    with patch.object(auth.Store, "access_token") as oauth, patch.object(
+        session, "refresh_models", return_value=[{"slug": "gpt-test"}]
+    ) as models:
+        assert cli.cmd_models(Namespace(provider=None, sync=False)) == 0
+        oauth.assert_not_called()
+        models.assert_called_once_with("test-key", openai_only.API_BASE, timeout=5)
+
+
+def test_check_openai_never_uses_chatgpt_without_key(monkeypatch):
+    from freehand import cli
+    monkeypatch.setattr(session, "load_settings", lambda: {"auth": "chatgpt"})
+    monkeypatch.setattr(auth.Store, "has_login", lambda self: True)
+    monkeypatch.setattr(auth.Store, "active", lambda self: {"refresh_token": "test"})
+    monkeypatch.setattr(providers, "api_key", lambda name: None)
+    with patch.object(auth.Store, "access_token") as oauth:
+        assert cli.main(["check", "openai"]) == 1
+        oauth.assert_not_called()
+
+
+def test_invalid_cli_endpoint_reports_error_without_traceback(tmp_path, monkeypatch, capsys):
+    from freehand import cli
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(session, "load_settings", lambda: {})
+    assert cli.main(["--api-base", "https://example.com/v1", "-p", "test"]) == 2
+    assert "Traceback" not in capsys.readouterr().err

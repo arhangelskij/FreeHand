@@ -23,7 +23,7 @@ except ImportError:
 
 from freehand import modelmetadata
 from freehand.runtime import auth, providers
-from freehand.runtime.agent import DEFAULT_CONFIG, base_model
+from freehand.runtime.agent import DEFAULT_CONFIG, base_model, plan_signs
 
 PROMPT = Path(__file__).resolve().parent / "prompt.md"
 DEFAULT_MODEL = "gpt-6.1-sol"
@@ -334,14 +334,14 @@ def credentials_problem(cfg: dict[str, Any]) -> str | None:
         require_config(cfg)
     except ValueError as exc:
         return str(exc)
-    mode = str(cfg.get("auth") or "chatgpt")
-    if mode in ("auto", "chatgpt") and auth.Store().has_login():
-        return None
+    mode = str(cfg.get("auth") or "auto")
+    if plan_signs(cfg):
+        return None if auth.Store().has_login() else "Not signed in with ChatGPT. Run freehand login."
     if mode in ("auto", "api_key") and providers.api_key(str(cfg.get("api_key_env") or "OPENAI_API_KEY")):
         return None
     if mode == "api_key":
         return "No OpenAI API key. Run freehand login openai."
-    return "Not signed in with ChatGPT. Run freehand login."
+    return "Sign in with ChatGPT (freehand login) or set an OpenAI API key."
 
 
 def models_cache() -> dict[str, Any]:
@@ -417,32 +417,24 @@ def model_metadata(model: str, *, cache: dict[str, Any] | None = None) -> dict[s
 
 def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
     """The config.json a session started in *cwd* now would get: the settings, the gateway's route, the overrides."""
+    from freehand.runtime.openai_only import require_config
     settings = load_settings()
-    gw = settings.get("gateway")
-    gw = gw if isinstance(gw, dict) and gw.get("api_base") else None
-    if (overrides or {}).get("provider"):
-        gw = None
-    route = None
-    if gw:
-        model = str((overrides or {}).get("model") or settings.get("model") or DEFAULT_MODEL)
-        route = {"model": model, **gateway_route(model, gw)}
-    name = ((route or {}).get("provider") or (overrides or {}).get("provider")
-            or settings.get("provider") or providers.RESPONSES)
+    overrides = dict(overrides or {})
+    if overrides.get("api_key_env") and "auth" not in overrides:
+        overrides["auth"] = "api_key"
+    require_config({**settings, **overrides})
+    name = overrides.get("provider") or settings.get("provider") or providers.RESPONSES
     prov = providers.get(name)
     config: dict[str, Any] = {"provider": name, "model": DEFAULT_MODELS.get(name),
                               "reasoning_effort": DEFAULT_CONFIG["reasoning_effort"], "workdir": str(cwd),
-                              "auth": "chatgpt",
-                              "api_key_env": prov.api_key_env, "retry_budget_s": RETRY_BUDGET_S}
-    if prov.api_base:
-        config["api_base"] = prov.api_base
-    same = bool(route) or (settings.get("provider") or providers.RESPONSES) == name
-    config.update({k: v for k, v in settings.items() if k in USER_SETTINGS and (same or k not in PROVIDER_SETTINGS)})
-    config.update(route or {})
+                              "auth": "auto", "api_key_env": prov.api_key_env, "retry_budget_s": RETRY_BUDGET_S,
+                              "api_base": prov.api_base}
+    config.update({k: v for k, v in settings.items() if k in USER_SETTINGS})
     if interactive:
         config.update(max_turns=None, reasoning_summary="auto")   # no turn cap: the person can interrupt any time
         # Someone is watching: tell them what is happening unless they said no. Headless runs keep the runtime's off.
         config.setdefault("progress_updates", True)
-    config["gateway"] = gw
+    config["gateway"] = None
     config["connection_id"] = settings.get("active_connection") or "current"
     config["model_defaults"] = {k: (overrides or {}).get(k, config.get(k)) for k in
                                 ("reasoning_effort", "context_window", "max_output_tokens",
@@ -452,7 +444,6 @@ def new_config(cwd: Path, *, interactive: bool, overrides: dict[str, Any] | None
     config.update(overrides or {})
     config.setdefault("context_window", context_window(str(config["model"])) if config.get("model") else None)
     config["reasoning_effort"] = fit_effort(config.get("reasoning_effort"), model_efforts(config))
-    from freehand.runtime.openai_only import require_config
     require_config(config)
     return config
 

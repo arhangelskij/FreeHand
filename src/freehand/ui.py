@@ -3044,34 +3044,18 @@ def warm_models(cfg: dict[str, Any]) -> None:
 
 
 def _fetch_models(cfg: dict[str, Any]) -> list[str]:
-    provider = str(cfg.get("provider") or "openai-responses")
-    if provider == providers.COPILOT:
-        from freehand.runtime import copilot
-        result = copilot.invoke("models")
-        copilot.remember(result["status"])
-        return [m["slug"] for m in result["models"]]
-    gw = cfg.get("gateway")
-    if gw:                                           # every model the gateway serves, whichever API it takes
-        return [m["slug"] for m in auth.list_models(providers.api_key(str(gw.get("api_key_env") or "")),
-                                                    str(gw["api_base"]))]
-    if cfg.get("auth") == "google":                  # Vertex AI lists no models for its Chat or Claude routes
-        raise connections.DiscoveryGuidance(auth.google_problem() or "Vertex AI does not list its models here; enter "
-                                            "a model ID, like google/gemini-4-neon or claude-opus-5-5.")
-    official = str(cfg.get("api_base") or "").rstrip("/") == providers.get(providers.RESPONSES).api_base
-    if provider == "openai-responses" and official and plan_signs(cfg):
-        # Not shortened: the server rotates the refresh token before it answers, so a refresh cut off at 5 s leaves a
-        # retired token behind and the next refresh signs the person out.
+    from freehand.runtime.openai_only import API_BASE, require_config
+    require_config(cfg)
+    base = str(cfg.get("api_base") or API_BASE)
+    if plan_signs(cfg):
+        # Keep the normal refresh timeout: a cancelled refresh may lose the rotated token.
         token = auth.Store().access_token()
-        models = session.refresh_models(token, cfg["api_base"], timeout=5)
-        return [m["slug"] for m in models if m.get("visibility", "list") == "list" and m.get("slug")]
-    key = None if cfg.get("auth") == "none" else providers.api_key(str(cfg.get("api_key_env") or ""))
-    if provider == "anthropic":
-        if not key:
-            raise connections.DiscoveryGuidance("No Anthropic API key: `freehand login anthropic` saves one "
-                                                f"(or set ${cfg.get('api_key_env')}).")
-        return [m["slug"] for m in session.refresh_models(key, cfg["api_base"], provider, timeout=5)]
-    can_list = key or provider == "openai-chat" or cfg.get("auth") == "none"
-    return [m["slug"] for m in auth.list_models(key, cfg["api_base"])] if can_list else []
+    else:
+        token = providers.api_key(str(cfg.get("api_key_env") or "OPENAI_API_KEY"))
+        if not token:
+            return []
+    models = session.refresh_models(token, base, timeout=5)
+    return [m["slug"] for m in models if m.get("visibility", "list") == "list" and m.get("slug")]
 
 
 def discard(d: Path) -> None:
