@@ -138,10 +138,7 @@ function webIcon(href) {
     return `<svg class="web-icon brand-${brand}" viewBox="0 0 24 24" aria-hidden="true">`
       + `<path fill="currentColor" d="${BRAND_PATHS[brand]}"></path></svg>`;
   }
-  if (!host || faviconFailed.has(host)) return glyph("globe", "i web-icon");
-  const src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&amp;sz=32`;
-  return `<img class="web-icon web-favicon" src="${src}" data-host="${host}" alt="" loading="lazy"`
-    + ` referrerpolicy="no-referrer" draggable="false">`;
+  return glyph("globe", "i web-icon");
 }
 
 // The icon and the first character (a bare address's scheme) share a line: an icon alone at a line's end is no link.
