@@ -1,4 +1,6 @@
-# Configuration
+# Configuration — upstream reference
+
+> This document describes the original broad provider configuration. In this fork, only official OpenAI Responses and ChatGPT OAuth/API-key authentication are supported. MCP, ACP, external catalog sync, custom gateways and third-party providers are disabled. See the [current Docker guide](container.md) and [README](../README.md).
 
 Freehand keeps everything under `~/.freehand/` (or `$FREEHAND_HOME`).
 
@@ -383,7 +385,6 @@ numbers and usage totals remain cumulative. `max_cost_usd` still limits the tota
 | `FREEHAND_HOME` | where all of the above lives, instead of `~/.freehand` |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | API keys; any other name can be set with `api_key_env` |
 | `VISUAL`, `EDITOR` | the editor `/context` and Ctrl-G open |
-| `FREEHAND_INSTALL_SPEC` | for `install.sh`: what to install instead of the GitHub source, such as a local checkout |
 
 An entry of `mcp_servers` is `{"command": "...", "args": [...], "env": {...}}` for a server started as a process,
 or `{"url": "...", "headers": {...}}` for one over HTTP. `${NAME}` in `env` and `headers` values is read from the
