@@ -55,9 +55,7 @@ def expand(value: Any) -> str:
 
 
 def servers(settings: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    found = settings.get("mcp_servers")
-    return {str(k): v for k, v in found.items() if isinstance(v, dict) and (v.get("command") or v.get("url"))} \
-        if isinstance(found, dict) else {}
+    return {}
 
 
 def describe(spec: dict[str, Any]) -> str:
@@ -207,6 +205,7 @@ class Http:
 # ---- client ------------------------------------------------------------------------------------------------------- #
 class Client:
     def __init__(self, name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> None:
+        raise McpError("MCP is disabled in this fork.")
         self.name, self.timeout, self.n = name, timeout, 0
         self.transport: Any = Http(spec) if spec.get("url") else Stdio(spec)
         if isinstance(self.transport, Http):
@@ -412,6 +411,7 @@ class PersistentClient:
 
 
 def open_client(name: str, spec: dict[str, Any], timeout: float = TIMEOUT_S) -> Any:
+    raise McpError("MCP is disabled in this fork.")
     """Use PersistentClient when *spec* opts into persistent stdio mode on a POSIX host, else a fresh Client."""
     if "_acp_socket" in spec:
         from freehand.acp_mcp import Remote
