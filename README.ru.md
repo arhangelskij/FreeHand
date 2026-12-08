@@ -1,10 +1,19 @@
+<p align="center"><img src="docs/assets/openai-only-header.svg" alt="FreeHand — OpenAI-only" width="1000"></p>
+
+<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a></p>
+
+<p align="center"><a href="https://github.com/arhangelskij/FreeHand/actions/workflows/ci.yml">CI / Tests</a> · <a href="Dockerfile">Dockerfile</a> · <a href="LICENSE">MIT</a> · <a href="https://github.com/microsoft/FreeHand">Upstream</a></p>
+
 # FreeHand — только OpenAI
 
-[English](README.md) · **Русский**
+> **Один провайдер. Локальный проект. Ваш аккаунт ChatGPT.**
 
 **Агентный харнес исключительно для OpenAI: локальная разработка в Docker, вход через ChatGPT OAuth, официальный OpenAI Responses API, веб-интерфейс и инструменты Python и Rust.**
 
 Независимый форк [Microsoft FreeHand](https://github.com/microsoft/FreeHand) под лицензией MIT. Аккаунты Microsoft, GitHub Copilot, Google или Anthropic не нужны. В качестве альтернативы входу через ChatGPT можно явно настроить API-ключ OpenAI. Это не официальный Codex CLI.
+
+
+[Запуск](#установка-и-запуск) · [Что убрано](#что-убрано-или-отключено) · [Проект](#работа-с-существующим-проектом) · [Безопасность](#приватность-и-ограничения-безопасности) · [Тесты](#проверки-и-разработка)
 
 ## Что убрано или отключено
 
