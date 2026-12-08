@@ -36,13 +36,15 @@ CHECK_TASK = ("This is a connectivity check of the Freehand harness. Call the ba
 def reasoning_round_trip(token: str, model: str, api_base: str) -> tuple[bool, str]:
     """Two direct calls: one that needs some reasoning, then one that sends its encrypted reasoning back."""
     import urllib.request
+    from freehand.runtime.openai_only import require_url, opener
+    require_url(api_base, "api.openai.com")
 
     def call(items: list[dict[str, Any]]) -> dict[str, Any]:
         body = {"model": model, "instructions": "You are a careful assistant.", "store": False, "stream": True,
                 "reasoning": {"effort": "high"}, "include": ["reasoning.encrypted_content"], "input": items}
         req = urllib.request.Request(f"{api_base.rstrip('/')}/responses", data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
-        with urllib.request.urlopen(req, timeout=300) as resp:
+        with opener().open(req, timeout=300) as resp:
             return runtime.read_stream(resp)
 
     def user(text: str) -> dict[str, Any]:
@@ -96,6 +98,8 @@ def save_key(label: str, provider: str | None, name: str, key: str, default: boo
     if provider is None:
         return said + [f'Name it in the settings that use it: "api_key_env": "{name}".'], False
     extra = session.service_settings(service or "", places, model)
+    if service == "openai":
+        extra["auth"] = "api_key"
     settings = session.load_settings()
     current = settings.get("provider") or providers.RESPONSES
     same_service = current == provider and all(settings.get(k) == v for k, v in extra.items() if k != "model")
@@ -257,7 +261,7 @@ def cmd_login(args: argparse.Namespace) -> int:
     print(plan_line())
     if args.default:
         from freehand import session
-        session.set_default_provider(providers.RESPONSES)
+        session.set_default_provider(providers.RESPONSES, {"auth": "chatgpt"})
     return 0
 
 
@@ -1174,17 +1178,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--effort", dest="session_effort", choices=["none", "low", "medium", "high", "xhigh", "max"],
                         help="reasoning effort for this session, among those the model takes (none: thinking off)")
     parser.add_argument("--provider", choices=list(providers.PROVIDERS),
-                        help="the model API: OpenAI Responses (default; ChatGPT sign-in or OPENAI_API_KEY), Anthropic "
-                             "(ANTHROPIC_API_KEY), Copilot (official SDK), or OpenAI-compatible Chat Completions "
-                             "(--api-base)")
-    parser.add_argument("--api-base", help="API base URL, e.g. https://openrouter.ai/api/v1 for --provider openai-chat")
+                        help="OpenAI Responses (ChatGPT sign-in or OPENAI_API_KEY)")
+    parser.add_argument("--api-base", help="Official OpenAI API base URL only")
     parser.add_argument("--api-key-env", help="environment variable that holds the API key")
     sub = parser.add_subparsers(dest="command")
     p = sub.add_parser("login", help="Continue with ChatGPT (your ChatGPT plan), or save an API key: "
-                                     "`login openai`, `login anthropic`, or sign in with `login copilot`")
+                                     "`login openai`")
     p.add_argument("service", nargs="?", default="chatgpt", choices=["chatgpt", *KEY_SERVICES],
-                   help="chatgpt (the default) signs in through the browser; openai and anthropic ask for an API key; "
-                        "vertex and vertex-claude use the Google Cloud sign-in")
+                   help="chatgpt signs in through the browser; openai asks for an API key")
     p.add_argument("--key-env", metavar="NAME", help="save a key under this variable's name instead, for a gateway "
                    'or another service that config.json names with "api_key_env"')
     p.add_argument("--default", action="store_true", help="make this the provider of new sessions")
