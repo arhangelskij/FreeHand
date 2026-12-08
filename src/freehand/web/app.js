@@ -261,13 +261,7 @@ window.addEventListener("error", (event) => {
   recordDiag("error", event.error?.stack || event.message);
   notice(`Unexpected interface error: ${event.message || "unknown"}`, { copyDiag: true });
 });
-// A site icon that does not load (offline, blocked, no icon) becomes the local globe, now and in later renders.
-document.addEventListener("error", (event) => {
-  const img = event.target;
-  if (!(img instanceof HTMLImageElement) || !img.classList.contains("web-favicon")) return;
-  faviconFailed.add(img.dataset.host);
-  img.outerHTML = glyph("globe", "i web-icon");
-}, true);
+
 window.addEventListener("unhandledrejection", (event) => {
   const msg = event.reason?.message || String(event.reason || "unhandled promise rejection");
   recordDiag("rejection", event.reason?.stack || msg);
@@ -3159,9 +3153,7 @@ function welcome(still = false) {
     const tiles = el("div", "setup-tiles");
     for (const [name, detail, tab] of [
       ["ChatGPT", "Use your ChatGPT plan", "chatgpt"],
-      ["OpenAI", "API key", "openai"],
-      ["Anthropic", "Claude models", "anthropic"],
-      ["More services", "DeepSeek, OpenRouter, Gemini, Kimi, Qwen…", "more"]]) {
+      ["OpenAI", "API key", "openai"]]) {
       const tile = el("button", "setup-tile");
       tile.type = "button";
       tile.dataset.service = tab;
@@ -4086,7 +4078,6 @@ const COMMANDS = [
   ["/archive", "archive this session (search still finds it)",
    () => (view.session ? flagSession(view.session, "archived", !view.state.archived)
      : toast("there is no session yet"))],
-  ["/mcp", "MCP servers", () => openSettings("mcp")],
   ["/skills", "the skills a session here is told about", () => openSettings("skills")],
   ["/login", "sign in, or add an API key", () => openSettings("account")],
   ["/settings", "theme, notifications and the rest", () => openSettings("defaults")],
@@ -5236,7 +5227,7 @@ const showContext = guard(async () => {
 
 // ---- settings -----------------------------------------------------------------------------------------------------
 const TABS = [["defaults", "General"], ["appearance", "Appearance"], ["shortcuts", "Shortcuts"],
-              ["account", "Models"], ["context", "Context"], ["mcp", "MCP servers"], ["skills", "Skills"],
+              ["account", "Models"], ["context", "Context"], ["skills", "Skills"],
               ["usage", "Usage"], ["workspaces", "Workspaces"], ["trash", "Trash"], ["about", "About"]];
 const SETTINGS_GROUPS = { mcp: "Tools", usage: "Data", about: "Freehand" };
 // what each page is for, under its title: one line, in the person's terms
