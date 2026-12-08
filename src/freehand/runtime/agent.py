@@ -52,6 +52,7 @@ except ImportError:
 
 try:                                   # imported as freehand.runtime.agent
     from . import auth as _auth
+    from . import openai_only as _policy
     from . import providers as _providers
     from . import compaction as _compaction
     from . import progress as _progress
@@ -60,6 +61,7 @@ try:                                   # imported as freehand.runtime.agent
 except ImportError:                    # run as a script (container mode): its own directory holds the siblings
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import auth as _auth  # noqa: E402
+    import openai_only as _policy  # noqa: E402
     import providers as _providers  # noqa: E402
     import compaction as _compaction  # noqa: E402
     import progress as _progress  # noqa: E402
@@ -1092,8 +1094,7 @@ class Agent:
     # ---- model ------------------------------------------------------------------------------------------------------ #
     def credentials(self, force_refresh: bool = False) -> tuple[str | None, str]:
         """The secret for the next call and which credential it is: "chatgpt", "google", "api_key" or "none"."""
-        from .openai_only import require_config
-        require_config(self.cfg)
+        _policy.require_config(self.cfg)
         if self.provider.name == _providers.COPILOT:
             return None, "copilot"
         mode = str(self.cfg.get("auth") or "auto")
