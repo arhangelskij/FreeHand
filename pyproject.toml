@@ -7,12 +7,12 @@ build-backend = "setuptools.build_meta"
 # all called freehand.
 name = "freehand-ai"
 dynamic = ["version"]
-description = "An agent harness that leaves the decisions to the model, including what stays in its context."
+description = "OpenAI-only coding agent for local Docker development with ChatGPT OAuth and a browser UI."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Microsoft Corporation" }]
-keywords = ["agent", "coding-agent", "llm", "cli", "chatgpt", "openai", "anthropic", "claude"]
+keywords = ["agent", "coding-agent", "llm", "cli", "chatgpt", "openai", "docker", "rust", "python"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -23,14 +23,12 @@ classifiers = [
     "Topic :: Software Development",
 ]
 requires-python = ">=3.10"
-# The runtime (src/freehand/runtime) stays stdlib-only and Python 3.9-compatible so it can run inside task
-# containers; anthropic is imported only when the Anthropic provider is used.
-# SDK 2.x changes API-key authentication; compatible endpoints still require x-api-key.
+# OpenAI-only runtime; no third-party model-provider SDKs.
 dependencies = ["prompt_toolkit>=3.0.43", "rich>=13.7"]
 
 [project.urls]
-Homepage = "https://github.com/microsoft/FreeHand"
-Issues = "https://github.com/microsoft/FreeHand/issues"
+Homepage = "https://github.com/arhangelskij/FreeHand"
+Issues = "https://github.com/arhangelskij/FreeHand/issues"
 
 [project.scripts]
 freehand = "freehand.cli:main"
