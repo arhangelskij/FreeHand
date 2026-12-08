@@ -23,6 +23,34 @@ jobs:
       - run: python -m pytest -q tests/test_openai_only.py
       - run: freehand --help
       - run: docker compose config
+      - run: docker compose -f compose.yaml -f compose.git-readonly.yaml config
       - run: docker build --pull -t freehand-openai .
       - run: docker run --rm --entrypoint python freehand-openai --version
       - run: docker run --rm freehand-openai --version
+      - name: Test isolated development tools and read-only Git
+        run: |
+          mkdir -p ci-workspace
+          git init ci-workspace
+          git -C ci-workspace -c user.email=ci@example.invalid -c user.name=CI commit --allow-empty -m initial
+          sudo chown -R 1000:1000 ci-workspace
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,nosuid,nodev,size=1024m \
+            --tmpfs /freehand-home:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700 \
+            -v "$PWD/ci-workspace:/work" -v "$PWD/ci-workspace/.git:/work/.git:ro" \
+            --entrypoint bash freehand-openai -lc '
+              set -eu
+              test "$(id -u)" != 0
+              test ! -S /var/run/docker.sock
+              test "$PWD" = /work
+              git log -1 --oneline
+              git status --short
+              ! touch /work/.git/write-probe
+              ! touch /usr/local/write-probe
+              python -m venv .venv
+              .venv/bin/python -c "print(42)"
+              rustc --version
+              cargo --version
+              cargo new --vcs none rust-smoke
+              cargo run --offline --manifest-path rust-smoke/Cargo.toml
+              touch /work/write-probe
+            '
