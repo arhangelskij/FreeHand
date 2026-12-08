@@ -21,6 +21,21 @@ The browser is local; model requests go to OpenAI. Sessions and credentials pers
 
 To mount an existing project instead, set `FREEHAND_WORKSPACE` to its absolute path before running Compose. On Linux, if your user ID differs from 1000, set `FREEHAND_UID=$(id -u)` and `FREEHAND_GID=$(id -g)` before building. Use a fresh named volume if its ownership differs from the configured container user.
 
+## Development workspace
+
+The image includes Rust 1.100.1, Cargo, Python 3.15.2, Git, GCC/G++, make, pkg-config and OpenSSL headers. Rust and Python tool caches are stored in the container's named volume. Create virtual environments and build outputs in /work. The installed Rust toolchain is immutable; rebuild the image to upgrade it. Package downloads require network access; offline builds work when dependencies are available.
+
+Only the selected project is bind-mounted. The mount must already exist and is private (rprivate). No host home, SSH agent, host Git configuration, Docker socket or host PID/network namespace is shared. Do not select your entire home directory or a project with other host filesystems mounted inside it. The container still has normal bridge network access; this is not a network sandbox.
+
+Git can read local history, status and diffs. The default writable project mount also permits Git metadata changes. For a conventional repository with a real .git directory, optionally mount its metadata read-only while keeping source files editable:
+
+```bash
+export FREEHAND_WORKSPACE=/absolute/path/to/project
+docker compose -f compose.yaml -f compose.git-readonly.yaml up --build -d
+````
+
+This mode is not compatible with linked worktrees or Git operations that require metadata writes (commit, checkout, staging, etc.). It protects the mounted root .git directory, not arbitrary nested repositories or the source files. No credentials from the host are forwarded; credentials embedded in the project itself remain visible.
+
 Stop: `docker compose down`. Restart: `docker compose up -d`. Do not add `-v` unless you intend to delete credentials and history.
 
 ## Network and privacy
@@ -29,7 +44,7 @@ Stop: `docker compose down`. Restart: `docker compose up -d`. Do not add `-v` un
 - Official OpenAI endpoints: `https://api.openai.com/v1` and `https://auth.openai.com`. OAuth authorization is interactive in the browser; it may use other OpenAI login resources. The required per-install OAuth identifier is retained.
 - Browser link icons are local. Google favicon requests, external model-catalog downloads, remote updates and automatic model-generated conversation titles are disabled.
 - Local sessions retain the active transcript. The current context, tool outputs and files read by the model are sent to OpenAI as required for inference. Trusted project instructions and skills are still supported. `store: false` is sent in Responses requests.
-- Docker uses a non-root user, a read-only container filesystem, a dedicated writable volume, a writable project mount, dropped capabilities, and loopback-only host port publishing. The image contains only the Python application, not Electron or the optional provider SDKs.
+- Docker uses a non-root user, a read-only container filesystem, a dedicated writable volume, a writable project mount, dropped capabilities, and loopback-only host port publishing. The image contains the Python application and local development tools, not Electron or the optional provider SDKs.
 - **Not a complete sandbox:** Bash and the integrated terminal can still access files and credentials inside the container and make arbitrary network connections. The OpenAI endpoint policy limits application requests, not shell-level egress. Never mount your home directory, SSH credentials or Docker socket. For hostile projects, use a VM or a separately isolated execution worker. The HTML preview service on a dynamic port is not exposed by the default Docker setup.
 
 ## Development
