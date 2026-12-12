@@ -114,8 +114,14 @@
           <button id="attach" class="icon" type="button" title="Add images or files (or paste, or drop them here)"
                   aria-label="Attach images or files"></button>
           <span class="grow"></span>
+          <span id="context-meter" class="context-meter" role="img" tabindex="0" hidden>
+            <span class="context-ring" aria-hidden="true"></span><span id="context-meter-label"></span>
+          </span>
           <button id="model" class="chip" type="button" title="Model and reasoning effort" hidden></button>
           <button id="send" class="round" type="submit" title="Send (Enter)"></button>
+        </div>
+        <div id="session-usage" class="session-usage" hidden>
+          <span id="usage-last"></span><span id="usage-total"></span><span id="usage-cache"></span>
         </div>
       </form>
       <div id="hint"></div>

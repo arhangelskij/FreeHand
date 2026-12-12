@@ -1475,6 +1475,14 @@ const CALL_THROUGH = new Set(["reasoning", "text", "tool_start", "assistant", "c
   "retry_end", "transport_fallback"]);
 
 function show(ev) {
+  // Usage snapshots are not conversation content; do not interrupt streamed text or tool rendering.
+  if (ev.type === "usage") {
+    if (!view.replaying && view.state && ev.usage) {
+      view.state = { ...view.state, usage: ev.usage };
+      drawSessionUsage();
+    }
+    return;
+  }
   if (ev.type === "user") {
     // History and a live echo can name the same message; identical text in another turn is still a new one.
     const key = !ev.queued && Number.isSafeInteger(ev.n) ? `turn:${ev.n}`
@@ -2473,6 +2481,7 @@ function setState(state) {
   $("crumb").textContent = state ? (state.project === null ? "No project" : baseName(state.project || state.cwd)) : "";
   $("crumb").title = state?.cwd || "";
   drawModel();
+  drawSessionUsage();
   $("more").disabled = !state;
   if (state) $("new").removeAttribute("aria-current"); else $("new").setAttribute("aria-current", "page");
   if (!state) { setChanges(null); hint(); return; }
@@ -2642,6 +2651,34 @@ function drawModel() {
   // whose plan or key the open conversation uses (or a new one would), beside Settings where it is changed
   drawService(from.service || "");
   chip.hidden = !from.model;
+}
+
+function drawSessionUsage() {
+  const u = view.state?.usage, meter = $("context-meter"), strip = $("session-usage");
+  meter.hidden = strip.hidden = !u;
+  if (!u) return;
+  const fmt = (n) => Number.isFinite(n) ? n.toLocaleString("en-US") : "—";
+  const pc = (n) => `${Number(n.toFixed(1))}%`;
+  const estimated = Number.isFinite(u.context_estimate);
+  const used = estimated ? u.context_estimate : u.context_input_tokens;
+  const limit = u.context_window;
+  const share = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? 100 * used / limit : null;
+  meter.style.setProperty("--context-fill", `${Math.min(100, Math.max(0, share ?? 0))}%`);
+  meter.dataset.level = share !== null && share >= 85 ? "high" : "normal";
+  $("context-meter-label").textContent = `${estimated ? "~" : ""}${tokens(used)}${limit ? ` / ${tokens(limit)}` : ""}${share === null ? "" : ` · ${pc(share)}`}`;
+  const contextTitle = `${estimated ? "Estimated context after edit" : "Last reported input context"}: ${fmt(used)} / ${fmt(limit)} tokens` +
+    (share === null ? "" : `\n${pc(share)} used · ${pc(Math.max(0, 100 - share))} left`) +
+    "\nThe latest output and tool results are counted in context when sent in the next model request.";
+  meter.title = contextTitle;
+  meter.setAttribute("aria-label", contextTitle);
+  const last = u.last_call || {};
+  $("usage-last").textContent = `Last: ${fmt(last.input_tokens)} in / ${fmt(last.output_tokens)} out`;
+  $("usage-last").title = `Last model call: ${fmt(last.input_tokens)} input · ${fmt(last.output_tokens)} output · ${fmt(last.cached_tokens)} cached · ${fmt(last.reasoning_tokens)} reasoning (included in output)`;
+  $("usage-total").textContent = `Session: ${fmt(u.input_tokens)} in / ${fmt(u.output_tokens)} out`;
+  $("usage-total").title = `${fmt(u.model_calls)} model calls · input includes repeated context, tool definitions and tool results sent to the model · ${fmt(u.reasoning_tokens)} reasoning tokens (included in output)`;
+  const cacheShare = u.input_tokens > 0 ? 100 * u.cached_tokens / u.input_tokens : null;
+  $("usage-cache").textContent = `Cache: ${cacheShare === null ? "—" : pc(cacheShare)}`;
+  $("usage-cache").title = `${fmt(u.cached_tokens)} cached / ${fmt(u.input_tokens)} total input · ${fmt(Math.max(0, u.input_tokens - u.cached_tokens))} uncached input tokens`;
 }
 
 function hint() {

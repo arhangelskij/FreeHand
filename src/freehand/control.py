@@ -288,6 +288,16 @@ class Controller:
                 return None
             return [ev for ev in self.buffer if ev["seq"] > last_seq]
 
+    def usage_state(self) -> dict[str, Any]:
+        """Provider-reported usage, separate from the size of the latest input context."""
+        m, cfg = self.agent.meta, self.agent.cfg
+        estimate = self.agent.context_est
+        return {"context_input_tokens": m.get("last_context_tokens", 0),
+                "context_estimate": estimate, "context_window": cfg.get("context_window"),
+                "input_tokens": m.get("input_tokens", 0), "output_tokens": m.get("output_tokens", 0),
+                "cached_tokens": m.get("cached_tokens", 0), "reasoning_tokens": m.get("reasoning_tokens", 0),
+                "model_calls": m.get("model_calls", 0), "last_call": m.get("last_call_usage")}
+
     def state(self) -> dict[str, Any]:
         """What an interface shows around the conversation: the model, the context, the cost."""
         cfg, m = self.agent.cfg, self.agent.meta
@@ -309,7 +319,7 @@ class Controller:
                 "account": self.account(), "service": ui.service_text(cfg, str(m.get("auth") or "")),
                 "context_tokens": m.get("last_context_tokens") or 0, "context_window": cfg.get("context_window"),
                 "context_share": ui.context_share(self.agent), "cost": ui.cost_text(self.agent, long=False),
-                "model_calls": m.get("model_calls", 0),
+                "model_calls": m.get("model_calls", 0), "usage": self.usage_state(),
                 "since": self.asked_at if self.busy else self.elsewhere_since if self.elsewhere else None,
                 "steer": bool(hasattr(self.agent.provider, "steerable") and self.agent.provider.steerable(self.agent)),
                 "commands": m.get("bash_calls", 0), "items": len(self.agent.items),
@@ -425,6 +435,8 @@ class Controller:
         if kind == "model_call":
             self._said, self._said_at = "", len(self.agent.items)
             self.emit({"type": "model_call", "turn": data.get("turn")})
+        elif kind == "usage":
+            self.emit({"type": "usage", "usage": self.usage_state()})
         elif kind == "stream":
             if self.retry:
                 self.emit({"type": "retry_end"})

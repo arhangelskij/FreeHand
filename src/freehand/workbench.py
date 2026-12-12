@@ -345,6 +345,7 @@ class Workbench:
             return {"items": rows, "free": shutil.disk_usage(auth.home()).free}
         if action in ("usage", "tasks"):
             from freehand import ui                 # here, not at the top: ui is heavy and imports half the package
+            from freehand.runtime.agent import recovered_astra_cost
             rows = []
             seen = json.loads(workbench_state.read().get("freehand.seen", "{}"))
             for s in self.hub.listed_sessions():
@@ -358,6 +359,10 @@ class Workbench:
                     state = "interrupted"
                 config = read_json(s["path"] / "config.json")
                 service = ui.service_text(config, str(meta.get("auth") or ""))
+                if action == "usage" and not row["busy"]:
+                    recovered_cost = recovered_astra_cost(s["path"], meta)
+                    if recovered_cost is not None:
+                        meta = {**meta, "cost_usd": recovered_cost, "cost_known": True}
                 row.update({"updated": s["updated"], "cost": meta.get("cost_usd", 0),
                             "cost_known": meta.get("cost_known", True), "model": config.get("model", ""),
                             # a plan is not billed by the token: its cost is what the same use would cost by key

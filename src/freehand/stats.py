@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from freehand import session
-from freehand.runtime.agent import PRICING, base_model, cached_pricing
+from freehand.runtime.agent import PRICING, base_model, cached_pricing, recovered_astra_cost
 
 
 @dataclass
@@ -75,7 +75,7 @@ def freehand(since: float, by: dict[str, Totals]) -> None:
             model = json.loads((s["path"] / "config.json").read_text(encoding="utf-8")).get("model")
         except (OSError, ValueError):
             model = None
-        cost = float(m.get("cost_usd") or 0) if m.get("cost_known", True) else None
+        cost = float(m.get("cost_usd") or 0) if m.get("cost_known", True) else recovered_astra_cost(s["path"], m)
         by.setdefault(f"Freehand|{model}", Totals()).add(
             s["id"], model, int(m.get("model_calls") or 0), int(m.get("input_tokens") or 0),
             int(m.get("cached_tokens") or 0), int(m.get("cache_write_tokens") or 0), int(m.get("output_tokens") or 0), cost)

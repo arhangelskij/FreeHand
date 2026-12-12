@@ -507,6 +507,9 @@ function tex(source, display = false) {
       const size = { big: "1.2em", Big: "1.6em", bigg: "2em", Bigg: "2.4em" }[name.replace(/[lrm]$/, "")];
       return { html: delimiter().replace('<mo ', `<mo minsize="${size}" maxsize="${size}" `) };
     }
+    if (name === "boxed") {
+      return { html: tag("mrow", group(), ' class="m-boxed"') };
+    }
     if (name === "substack") {
       skip();
       if (src[at++] !== "{") fail();
@@ -749,6 +752,33 @@ function markdown(source) {
       const body = [];
       for (i++; i < lines.length && !lines[i].trim().startsWith(fence[1]); i++) body.push(lines[i]);
       out.push(codeBlock(body.join("\n"), fence[2]));
+    } else if (/^\s*\\boxed\s*\{/.test(line)) {
+      // Recognize a standalone bare boxed formula. Fenced code remains code.
+      const body = [];
+      let depth = 0, end = -1, size = 0;
+      for (let j = i; j < lines.length; j++) {
+        const part = lines[j];
+        size += part.length + 1;
+        if (size > 12000 || (j !== i && !part.trim())) break;
+        body.push(part);
+        for (let k = j === i ? part.indexOf("{") : 0; k < part.length; k++) {
+          const ch = part[k];
+          if (ch === "\\") { k++; continue; }
+          if (ch === "%") break;
+          if (ch === "{") depth++;
+          if (ch === "}" && --depth === 0) {
+            if (!part.slice(k + 1).trim()) end = j;
+            break;
+          }
+        }
+        if (depth <= 0) break;
+      }
+      const source = body.join("\n");
+      if (end >= 0 && tex(source.trim(), true) !== null) {
+        flush();
+        out.push(mathHtml(source, true, true));
+        i = end;
+      } else para.push(line);
     } else if (display) {                             // $$ ... $$ or \[ ... \], on one line or several
       const close = display[1] === "$$" ? "$$" : "\\]";
       const rest = line.slice(display.index + display[0].length);

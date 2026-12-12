@@ -14,7 +14,7 @@ services:
     volumes:
       - freehand-home:/freehand-home
       - type: bind
-        source: "${FREEHAND_WORKSPACE:-./workspace}"
+        source: "${FREEHAND_WORKSPACE:?Specify project path}"
         target: /work
         bind:
           create_host_path: false
