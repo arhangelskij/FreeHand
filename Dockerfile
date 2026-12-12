@@ -1,5 +1,6 @@
 FROM rust:1.100.1-slim-trixie AS rust-toolchain
-RUN mkdir -p /opt/rust \
+RUN rustup component add rustfmt clippy \
+ && mkdir -p /opt/rust \
  && cp -a "$(rustc --print sysroot)/." /opt/rust/
 
 FROM python:3.15.2-slim-trixie
