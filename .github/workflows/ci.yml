@@ -17,6 +17,8 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      FREEHAND_WORKSPACE: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,7 +31,9 @@ jobs:
       - run: python -m compileall -q src
       - name: Check Web UI JavaScript syntax
         run: for file in src/freehand/web/*.js; do node --check "$file"; done
-      - run: python -m pytest -q tests/test_openai_only.py tests/test_invalid_session_metadata.py tests/test_file_index_paths.py tests/test_usercommands.py tests/test_ws_proxy_ipv6.py tests/test_wrap.py
+      - name: Test local LaTeX rendering
+        run: node tests/test_boxed_math.cjs
+      - run: python -m pytest -q tests/test_astra_pricing.py tests/test_openai_only.py tests/test_invalid_session_metadata.py tests/test_file_index_paths.py tests/test_usercommands.py tests/test_ws_proxy_ipv6.py tests/test_wrap.py
       - run: freehand --help
       - run: docker compose config
       - run: docker compose -f compose.yaml -f compose.git-readonly.yaml config
@@ -59,6 +63,8 @@ jobs:
               .venv/bin/python -c "print(42)"
               rustc --version
               cargo --version
+              rustfmt --version
+              cargo clippy --version
               cargo new --vcs none rust-smoke
               cargo run --offline --manifest-path rust-smoke/Cargo.toml
               touch /work/write-probe
