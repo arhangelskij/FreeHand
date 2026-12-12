@@ -430,6 +430,7 @@ main:has(#log > .welcome) #dock { margin-bottom: auto; }
                 max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 8px 2px; }
 .math.display math { width: max-content; min-width: 100%; }
 .math mtext { white-space: pre; }
+.math .m-boxed { border: 1px solid currentColor; padding: .3em .45em; }
 .math mtd { padding: .2em .4em; }
 .math .m-aligned > mtr > mtd { padding: .2em .15em; }
 .math .m-left { text-align: left; } .math .m-right { text-align: right; }
