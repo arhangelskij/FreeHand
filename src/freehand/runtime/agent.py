@@ -101,6 +101,8 @@ def _per_million(inp: float, cached: float, write: float, out: float) -> dict[st
 # in a session's config.json overrides this table.
 LONG_CONTEXT_ABOVE = 272_000
 PRICING: dict[str, dict[str, Any]] = {
+    # GPT-6.3 Astra standard rates checked 2026-12-12; use the existing Astra long-context estimate.
+    "gpt-6.3-astra": {**_per_million(8, 0.40, 10, 40), "long": _per_million(16, 0.80, 20, 60)},
     "gpt-6.2-astra": {**_per_million(8, 0.40, 10, 40), "long": _per_million(16, 0.80, 20, 60)},
     "gpt-6.2-sol": {**_per_million(2, 0.10, 2.50, 10), "long": _per_million(4, 0.20, 5, 15)},
     "gpt-6.1-sol": {**_per_million(2, 0.10, 2.50, 10), "long": _per_million(4, 0.20, 5, 15)},
@@ -192,6 +194,48 @@ def base_model(model: Any) -> str:
         if i >= 0:
             return low[i:]
     return max((k for k in PRICING if low.endswith("-" + k)), key=len, default=slug)
+
+def recovered_astra_cost(directory: Path, meta: dict[str, Any]) -> float | None:
+    """Recover previously unpriced Astra 6.3 calls from a complete, matching session journal."""
+    if meta.get("cost_known", True):
+        return None
+    keys = ("input_tokens", "cached_tokens", "cache_write_tokens", "output_tokens")
+    totals = dict.fromkeys(keys, 0)
+    count = 0
+    recovered = False
+    cost = 0.0
+    try:
+        with (directory / "log" / "journal.jsonl").open(encoding="utf-8") as journal:
+            for line in journal:
+                row = json.loads(line)
+                if not isinstance(row, dict) or row.get("kind") != "model_call":
+                    continue
+                count += 1
+                values = [row.get(k, 0) for k in keys]
+                if any(type(n) is not int or n < 0 for n in values):
+                    return None
+                for k, n in zip(keys, values):
+                    totals[k] += n
+                inp, cached, written, out = values
+                if cached + written > inp:
+                    return None
+                recorded = row.get("cost_usd")
+                if isinstance(recorded, (int, float)):
+                    cost += recorded
+                    continue
+                if base_model(row.get("request_model") or row.get("model")) != "gpt-6.3-astra":
+                    return None
+                pr = PRICING["gpt-6.3-astra"]
+                rate = pr["long"] if inp > LONG_CONTEXT_ABOVE else pr
+                cost += ((inp - cached - written) * rate["input"] + cached * rate["cached_input"]
+                         + written * rate["cache_write"] + out * rate["output"])
+                recovered = True
+    except (OSError, ValueError, TypeError):
+        return None
+    if not recovered or count != meta.get("model_calls") or any(totals[k] != meta.get(k, 0) for k in keys):
+        return None
+    return round(cost, 6)
+
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "model": "gpt-6-astra",
@@ -1077,6 +1121,9 @@ class Agent:
         if not meta:
             return False
         self.meta.update(meta)
+        recovered_cost = recovered_astra_cost(self.h, self.meta)
+        if recovered_cost is not None:
+            self.meta.update(cost_usd=recovered_cost, cost_known=True)
         # Older sessions have the per-call numbers in their journal, not their metadata.
         if "last_call_usage" not in meta and meta.get("model_calls"):
             last = None
