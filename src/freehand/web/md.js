@@ -335,7 +335,9 @@ const SYMBOLS = {
   cdot: "·", times: "×", div: "÷", pm: "±", mp: "∓", le: "≤", leq: "≤", ge: "≥", geq: "≥", neq: "≠", ne: "≠",
   approx: "≈", equiv: "≡", sim: "∼", simeq: "≃", cong: "≅", propto: "∝", ll: "≪", gg: "≫", infty: "∞",
   to: "→", rightarrow: "→", leftarrow: "←", gets: "←", Rightarrow: "⇒", Leftarrow: "⇐", implies: "⇒",
-  iff: "⇔", Leftrightarrow: "⇔", leftrightarrow: "↔", mapsto: "↦", uparrow: "↑", downarrow: "↓",
+  iff: "⇔", Leftrightarrow: "⇔", leftrightarrow: "↔", longleftrightarrow: "⟷", Longleftrightarrow: "⟺",
+  longrightarrow: "⟶", longleftarrow: "⟵", Longrightarrow: "⟹", Longleftarrow: "⟸",
+  mapsto: "↦", uparrow: "↑", downarrow: "↓",
   in: "∈", notin: "∉", ni: "∋", subset: "⊂", supset: "⊃", subseteq: "⊆", supseteq: "⊇", cup: "∪", cap: "∩",
   setminus: "∖", emptyset: "∅", varnothing: "∅", forall: "∀", exists: "∃", neg: "¬", lnot: "¬", land: "∧",
   wedge: "∧", lor: "∨", vee: "∨", oplus: "⊕", otimes: "⊗", circ: "∘", bullet: "•", star: "⋆", ast: "∗",
@@ -371,7 +373,7 @@ const MATH_STYLES = { mathrm: "normal", mathit: "italic", mathbf: "bold", boldsy
 
 // Native MathML supplies layout, stretchy fences and accessibility without a font download or a TeX runtime.
 // This is a bounded, deliberately non-executable TeX subset. Unknown or unfinished input stays visible as source.
-function tex(source, display = false) {
+function tex(source, display = false, metadata = null) {
   const src = String(source);
   if (src.length > 12000) return null;
   let at = 0, depth = 0, steps = 0;
@@ -425,7 +427,7 @@ function tex(source, display = false) {
   };
   const table = (env = "") => {
     const rows = [];
-    let alignment = "", cells = [];
+    let alignment = "", cells = [], rowGap = "";
     if (env === "array") {
       const spec = raw().replace(/\s/g, "");
       if (!/^[lcr]{1,32}$/.test(spec)) fail();
@@ -439,7 +441,9 @@ function tex(source, display = false) {
     };
     while (true) {
       if (++steps > 6000 || cells.length >= 32 || rows.length >= 256) fail();
-      cells.push(seq(() => ending() || src[at] === "&" || src.startsWith("\\\\", at)));
+      const cell = seq(() => ending() || src[at] === "&" || src.startsWith("\\\\", at));
+      cells.push(rowGap ? row(`<mspace height="${rowGap}" width="0"></mspace>` + cell) : cell);
+      rowGap = "";
       skip();
       if (ending()) {
         rows.push(cells);
@@ -449,6 +453,11 @@ function tex(source, display = false) {
       if (src[at] === "&") { at++; continue; }
       if (!src.startsWith("\\\\", at)) fail();
       at += 2;
+      const gap = /^\[\s*(?:\d+(?:\.\d+)?|\.\d+)(?:mm|cm|em|ex|pt|px)\s*\]/.exec(src.slice(at));
+      if (gap) {
+        rowGap = gap[0].slice(1, -1).trim();
+        at += gap[0].length;
+      }
       rows.push(cells);
       cells = [];
       skip();
@@ -480,6 +489,24 @@ function tex(source, display = false) {
   };
   const command = () => {
     const name = readCommand();
+    if (name === "not") {
+      skip();
+      if (src[at] === "=") { at++; return { html: op("≠") }; }
+      if (src[at] !== "\\") fail();
+      const relation = readCommand();
+      const negated = { equiv: "≢", in: "∉", sim: "≁", approx: "≉", leq: "≰", geq: "≱" };
+      if (!Object.hasOwn(negated, relation)) fail();
+      return { html: op(negated[relation]) };
+    }
+    if (name === "tag") {
+      if (!display || !metadata || metadata.label !== undefined) fail();
+      const bare = src[at] === "*";
+      if (bare) at++;
+      const label = raw();
+      if (/[\\{}]/.test(label) || label.length > 120) fail();
+      metadata.label = bare ? label : `(${label})`;
+      return { html: "" };
+    }
     if (["frac", "dfrac", "tfrac", "binom", "dbinom", "tbinom"].includes(name)) {
       const binom = name.endsWith("binom");
       let html = tag("mfrac", group() + group(), binom ? ' linethickness="0"' : "");
@@ -642,13 +669,14 @@ function tex(source, display = false) {
 // Keep the original TeX in semantics for assistive tools; unsupported input is escaped, never silently dropped.
 function mathHtml(source, display, block = false) {
   source = source.trim();
-  const drawn = tex(source, display), cls = display ? "math display" : "math";
+  const metadata = {};
+  const drawn = tex(source, display, metadata), cls = display ? "math display" : "math";
   if (drawn === null) return `<code class="${cls} m-src">${esc(source)}</code>`;
   const tag = block ? "div" : "span";
-  return `<${tag} class="${cls}" title="${esc(source)}">`
+  return `<${tag} class="${cls}${metadata.label === undefined ? "" : " tagged"}" title="${esc(source)}">`
     + `<math xmlns="http://www.w3.org/1998/Math/MathML" display="${display ? "block" : "inline"}">`
     + `<semantics>${drawn}<annotation encoding="application/x-tex">${esc(source)}</annotation></semantics>`
-    + `</math></${tag}>`;
+    + `</math>${metadata.label === undefined ? "" : `<span class="math-tag">${esc(metadata.label)}</span>`}</${tag}>`;
 }
 
 // Currency and shell variables are not math. Escaped dollars stay text, including inside an unfinished stream.
@@ -681,9 +709,16 @@ function bareWebLinks(source, link) {
 }
 
 function inline(source) {
-  // code first, then math: a $ in `code` is code; both are put back once the rest is marked up
+  // Recognize TeX written in backticks when it contains a math command and parses completely.
   const codes = [], maths = [];
   let s = String(source).replace(/[\u0000-\u0003]/g, "").replace(/`([^`\n]+)`/g, (_, code) => {
+    const commands = [...code.matchAll(/\\([A-Za-z]+)/g)].map((match) => match[1]);
+    if (!code.includes("$") && commands.some((name) => Object.hasOwn(SYMBOLS, name)
+        || ["frac", "sqrt", "boxed", "binom", "sum", "int", "mathbb", "mathcal"].includes(name))
+        && tex(code) !== null) {
+      maths.push(mathHtml(code, false));
+      return `\u0002${maths.length - 1}\u0002`;
+    }
     codes.push(esc(code));
     return `\u0000${codes.length - 1}\u0000`;
   }).replace(INLINE_MATH, (whole, paren, bracket, double, dollar) => {
@@ -767,18 +802,29 @@ function markdown(source) {
           if (ch === "%") break;
           if (ch === "{") depth++;
           if (ch === "}" && --depth === 0) {
-            if (!part.slice(k + 1).trim()) end = j;
+            const suffix = part.slice(k + 1).trim();
+            if (!suffix) {
+              end = j;
+              if (/^\s*\\tag\*?\{[^{}\n]*\}\s*$/.test(lines[j + 1] || "")) {
+                body.push(lines[++end]);
+              }
+            } else if (/^\\tag\*?\{[^{}\n]*\}$/.test(suffix)) end = j;
             break;
           }
         }
         if (depth <= 0) break;
       }
       const source = body.join("\n");
-      if (end >= 0 && tex(source.trim(), true) !== null) {
+      if (end >= 0 && tex(source.trim(), true, {}) !== null) {
         flush();
         out.push(mathHtml(source, true, true));
         i = end;
       } else para.push(line);
+    } else if (/^\s*[A-Za-z](?:[_^=]|\s*=)/.test(line) && /\\[A-Za-z]+/.test(line)
+        && !line.includes(String.fromCharCode(96)) && !line.includes("$") && tex(line.trim(), true, {}) !== null) {
+      // Some responses emit a complete equation on its own line without delimiters.
+      flush();
+      out.push(mathHtml(line, true, true));
     } else if (display) {                             // $$ ... $$ or \[ ... \], on one line or several
       const close = display[1] === "$$" ? "$$" : "\\]";
       const rest = line.slice(display.index + display[0].length);

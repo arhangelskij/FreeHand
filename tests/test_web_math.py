@@ -160,3 +160,55 @@ def test_math_style_is_scoped_to_its_group():
     out = markdown(r"$\sum_i^n + {\displaystyle\sum_i^n} + \sum_i^n$")
     assert out.count("<msubsup>") == 2
     assert out.count("<munderover>") == 1
+
+
+@pytest.mark.parametrize("formula, number", [
+    (r"\boxed{\Omega(m^{-1}).}", "218"),
+    (r"""\boxed{
+\begin{gathered}
+\text{Экспоненциальное семейство функционально}\\
+\text{различных положений}\\[1mm]
+\text{совместимо с полным отсутствием}\\
+\text{действительной активности}.
+\end{gathered}}""", "220"),
+])
+def test_boxed_formulas_with_tags(formula, number):
+    tagged = formula + "\n" + rf"\tag{{{number}}}"
+    for source in (tagged, "$$\n" + tagged + "\n$$", "\\[\n" + tagged + "\n\\]"):
+        out = markdown(source)
+        assert '<math ' in out and 'class="m-boxed"' in out
+        assert f'<span class="math-tag">({number})</span>' in out
+        assert "m-src" not in out
+    assert "<math " not in markdown("~~~latex\n" + tagged + "\n~~~")
+
+
+def test_math_tags_are_escaped_and_duplicates_remain_source():
+    out = markdown(r"$$x\tag*{<1>}$$")
+    assert '<span class="math-tag">&lt;1&gt;</span>' in out
+    assert 'm-src' in markdown(r"$$x\tag{1}\tag{2}$$")
+
+
+def test_backticked_tex_with_long_arrows_renders_as_math():
+    out = markdown(r"выражается через `S_\lambda\longleftrightarrow(p_\lambda,b_\lambda).`")
+    assert "<math " in out
+    assert "<mo>⟷</mo>" in out
+    assert "<msub><mi>S</mi><mi>λ</mi></msub>" in out
+    assert "<code>" not in out
+
+
+def test_backticked_code_and_fenced_latex_remain_code():
+    assert "<code>print(x)</code>" in markdown("`print(x)`")
+    assert "<code>" in markdown(r"`echo \lambda $HOME`")
+    assert "<math " not in markdown("~~~latex\n" + r"S_\lambda\longleftrightarrow p" + "\n~~~")
+    assert "<code>" in markdown(r"`\unknowncommand{x}`")
+
+
+def test_standalone_equation_with_negated_equivalence():
+    source = r"M_A=M_C=0,\qquad T_A=I,\qquad T_C\not\equiv I."
+    for wrapped in (source, "$$" + source + "$$", "`" + source + "`"):
+        out = markdown(wrapped)
+        assert "<math " in out
+        assert "<mo>≢</mo>" in out
+        assert "m-src" not in out
+    assert "<math " not in markdown("~~~latex\n" + source + "\n~~~")
+    assert "m-src" in markdown(r"$$x\not\unknown y$$")

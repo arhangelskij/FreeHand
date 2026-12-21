@@ -429,6 +429,9 @@ main:has(#log > .welcome) #dock { margin-bottom: auto; }
 .math.display { display: block; text-align: center; margin: 16px 0; font-size: 1.15em; white-space: normal;
                 max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 8px 2px; }
 .math.display math { width: max-content; min-width: 100%; }
+.math.display.tagged { display: grid; grid-template-columns: minmax(max-content, 1fr) auto; align-items: center;
+                       column-gap: .6em; }
+.math-tag { white-space: nowrap; padding-right: .25em; }
 .math mtext { white-space: pre; }
 .math .m-boxed { border: 1px solid currentColor; padding: .3em .45em; }
 .math mtd { padding: .2em .4em; }
